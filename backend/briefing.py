@@ -391,7 +391,15 @@ def _build_system_prompt(
                 "open the Oura app to nudge the sync."
             )
 
-    if health_context.get("is_oura_user"):
+    _gate = health_context.get("change_gate") or {}
+    if not _gate.get("change_ok", True):
+        parts.append(
+            "\n=== NO SUGGESTION TODAY ===\n"
+            "  Yesterday's briefing already floated a change. Today you suggest nothing: no bedtime to "
+            "pick, no 'worth a', no 'if you want'. If a number is off you may notice it in one clause "
+            "and stop. Do not mention Oura's Advisor."
+        )
+    if health_context.get("is_oura_user") and _gate.get("advisor_ok", True) and _gate.get("change_ok", True):
         parts.append(
             "\n=== WHERE PLANS LIVE (Oura users only) ===\n"
             "  The Oura app's Advisor now builds seven-day, one-habit plans with daily check-ins "
@@ -402,6 +410,12 @@ def _build_system_prompt(
             "feature works, and never mention it when there is nothing to change. If he is not an "
             "Oura user this block is absent and Advisor must not be mentioned."
         )
+    elif _gate:
+        parts.append("\n  Do not mention Oura's Advisor today (it was mentioned within the last week, or there is nothing to change).")
+    parts.append(
+        "\n  Any clock time you write (a bedtime, a wake time) must appear in the facts above, digit for digit. "
+        "Never propose a time of your own ('say 9:30')."
+    )
 
     wins = health_context.get("wins") or []
     if wins:
@@ -605,7 +619,26 @@ _BANNED_PHRASES = (
 )
 
 
-def voice_violations(text: str) -> list[str]:
+_IMPERATIVES = {"protect", "try", "aim", "keep", "hold", "get", "make", "set", "commit", "avoid", "skip",
+                "stop", "start", "push", "pick", "choose", "go", "take", "add", "move", "shift", "lock",
+                "stick", "hand", "let", "give"}
+_FLOAT_RE = None
+
+
+def floats_change(text: str) -> bool:
+    """Did this briefing suggest changing something? Used server-side so
+    'never two days running' doesn't depend on the model checking itself
+    (2026-11-23: bedtime advice on the 22nd and again on the 23rd)."""
+    import re
+    global _FLOAT_RE
+    if _FLOAT_RE is None:
+        _FLOAT_RE = re.compile(
+            r"worth (a|an|trying|picking|setting)\b|if you want|pick (one|a)\b|\btry\b|aim for|"
+            r"lights[- ]out (before|by|at)\b|hold it\b|advisor|steady bedtime|one bedtime|same bedtime", re.I)
+    return bool(_FLOAT_RE.search(text or ""))
+
+
+def voice_violations(text: str, gate: Optional[dict] = None, facts: str = "") -> list[str]:
     """Mechanical checks for the things David has flagged as 'nagging'
     (2026-11-08) and 'spreadsheet' (2026-09-24, 2026-11-04). The model
     gets the list back once and rewrites; a second miss ships anyway
@@ -634,6 +667,20 @@ def voice_violations(text: str) -> list[str]:
         first = paras[-1].strip().split(" ")[0].strip(",.;:").lower()
         if first in {"protect", "try", "aim", "keep", "hold", "get", "make", "set", "commit", "avoid", "skip", "stop", "start", "push"}:
             out.append(f"second paragraph opens with an order ('{paras[-1].strip().split(' ')[0]}') — offer, don't assign")
+    # An order anywhere (2026-11-23: "Pick one bedtime, say 9:30, and hold it tonight").
+    for sent in re.split(r"(?<=[.!])\s+|\s+—\s+|\n+", t):
+        w = sent.strip().split(" ")[0].strip(",.;:").lower() if sent.strip() else ""
+        if w in _IMPERATIVES and not any("an order" in o for o in out):
+            out.append(f"a sentence opens with an order ('{sent.strip()[:40]}…') — notice, don't assign")
+    # A clock time the server never gave him is invented.
+    for clock in re.findall(r"\b\d{1,2}:\d{2}\b", t):
+        if clock not in (facts or ""):
+            out.append(f"clock time {clock} is not in the facts — never propose a time yourself")
+    gate = gate or {}
+    if "advisor" in low and not (gate.get("advisor_ok", True) and gate.get("change_ok", True)):
+        out.append("mentions Oura's Advisor — not allowed today (already mentioned this week)")
+    if not gate.get("change_ok", True) and floats_change(t):
+        out.append("suggests a change — yesterday's briefing already did; today suggest nothing")
     return out
 
 
@@ -755,7 +802,8 @@ def generate(
         raise RuntimeError("briefing model output truncated")
 
     # Voice check (2026-11-08): one rewrite pass with the specific misses.
-    viol = voice_violations(text)
+    _gate = health_context.get("change_gate") or {}
+    viol = voice_violations(text, _gate, system)
     if viol:
         log.warning("briefing: voice violations %s — one rewrite", viol)
         try:
@@ -771,8 +819,8 @@ def generate(
             t2 = first_text(r2).strip()
             if t2 and not _truncated(r2, t2):
                 text = t2
-                if voice_violations(text):
-                    log.warning("briefing: rewrite still has violations %s — shipping anyway", voice_violations(text))
+                if voice_violations(text, _gate, system):
+                    log.warning("briefing: rewrite still has violations %s — shipping anyway", voice_violations(text, _gate, system))
         except Exception as e:
             log.warning("briefing: voice rewrite failed (%s) — shipping first draft", e)
     return text

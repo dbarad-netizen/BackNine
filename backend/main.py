@@ -7195,6 +7195,30 @@ def clear_chat_history(request: Request):
 
 
 
+def _briefing_change_gate(user_id: str, today_str: str) -> dict:
+    """Server-side memory for 'notice, don't assign' (2026-11-23): the
+    model was told to check its own past briefings and still gave bedtime
+    advice and the Advisor pointer two mornings running. change_ok is False
+    when yesterday's briefing floated a change; advisor_ok is False when
+    Advisor was mentioned in the last seven days."""
+    gate = {"change_ok": True, "advisor_ok": True}
+    try:
+        t = datetime.strptime(today_str, "%Y-%m-%d").date()
+        res = (get_supabase().table("daily_briefings").select("date, narrative")
+               .eq("user_id", user_id).gte("date", (t - timedelta(days=7)).isoformat())
+               .lt("date", today_str).execute())
+        yest = (t - timedelta(days=1)).isoformat()
+        for r in (res.data or []):
+            txt = r.get("narrative") or ""
+            if "advisor" in txt.lower():
+                gate["advisor_ok"] = False
+            if str(r.get("date")) == yest and brf.floats_change(txt):
+                gate["change_ok"] = False
+    except Exception as exc:
+        log.warning("briefing change gate failed: %r", exc)
+    return gate
+
+
 def _yesterday_load(am: dict, yest: str, steps) -> Optional[str]:
     """Was yesterday a light, usual or big day of movement — by steps
     against his own median, not by Oura's activity score. 2026-11-21: the
@@ -7872,6 +7896,7 @@ async def get_morning_briefing(request: Request, refresh: bool = False, date: Op
         },
         "coaching": {"short_term": short_text},
         "is_oura_user": bool(_is_oura_user),
+        "change_gate": _briefing_change_gate(user_id, today_str),
         "yesterday_load": _yesterday_load(am, _yest, y_act.get("steps")),
         "wins": _briefing_wins(today_str, rm, slm, am, {**smm, today_str: t_sm} if t_sm else {k: v for k, v in smm.items() if k != today_str}, _yest),
     }

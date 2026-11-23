@@ -95,6 +95,13 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   plans (Nov 2026). For Oura users only, Coach Al may point there in one
   clause when a change is worth floating, at most once a week. He never
   builds a plan himself, and never mentions Advisor to a non-Oura user.
+- **The server remembers; the model doesn't** (2026-11-23: bedtime advice
+  and the Advisor pointer two mornings running, plus an invented "say
+  9:30"). "Never two days running" and "Advisor once a week" are enforced
+  by `_briefing_change_gate` (reads the last week of `daily_briefings`),
+  not by asking the model to check its past briefings. `voice_violations`
+  also bounces an order anywhere in the text and any clock time that is
+  not in the facts.
 - **Lead with what went right.** `_briefing_wins` hands Coach Al verified good
   news, ranked; the first sentence is the top win. 35–60 words on an ordinary
   day. He is never told to take it easy unless readiness is under 70.
