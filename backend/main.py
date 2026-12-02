@@ -2031,7 +2031,7 @@ def _standing_row(r: dict) -> dict:
 
 def _write_live_standings() -> dict:
     """Current week's standings → league_live_standings (2026-11-20). The
-    Tuesday and Friday texts read this row; the model does no arithmetic."""
+    Wednesday and Friday texts read this row; the model does no arithmetic."""
     import scoreboard as scb
     import strokes as _sg
     db = get_supabase()

@@ -12,7 +12,8 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
 ## What the product is
 
 - **The text is the product; the app is the back office.** A Monday-morning
-  final card (Letterman × Berman voice), a Tuesday "Making the Turn" and a
+  final card (Letterman × Berman voice), a Wednesday "Making the Turn" (moved from Tuesday 2026-12-01: one full
+  day on the card is not a turn) and a
   Friday game plan drive the foursome. The app is where the stakes live
   (Coffee Tab) and where you go when the text makes you curious.
 - **The week closes Monday 6 AM Pacific, not Sunday afternoon.** A Sunday
@@ -185,7 +186,7 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   auto-deploy from `main` (iOS needs an Xcode archive → TestFlight).
 - Never paste secrets in chat. Keys live in Render env vars; the APNs `.p8`
   was once committed by mistake (revoked 2026-10-26) — `*.p8` is now ignored.
-- Cowork scheduled tasks compose the Monday/Tuesday/Friday texts from
+- Cowork scheduled tasks compose the Monday/Wednesday/Friday texts from
   Supabase. Claude cannot edit the live tasks: prompts live in
   `docs/scheduled-texts/` and David pastes them in. They do no arithmetic: the
   20-minute loop writes finished standings to `league_live_standings`

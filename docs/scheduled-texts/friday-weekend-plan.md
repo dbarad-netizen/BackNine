@@ -49,12 +49,13 @@ READABILITY RULES (the 2026-11-20 Friday text broke these):
 - Every player's read STARTS WITH HIS FIRST NAME ("Josh's bedtimes…", "David is walking…"). A read with no name is unreadable in a group text.
 - Nicknames must make sense to someone who hasn't seen the data: a phrase about what he did ("Curfew", "Lost Ball", "Early Bird"), never a bare number ("Ten-Eight", "Fifty-Two", "Plus-One").
 - Don't repeat a formula. If each read ends in a target, word each one differently; never the same lead-in ("weekend job:") four times.
+- The text has no author. Never "the guy sending this text", "your host" or any nod to who wrote or sent it; David is teased like any other player.
 - Only the four players listed under PLAYERS get a line. Other user_ids in the standings whose `net` is null are left out entirely; one with a real `net` is ranked and written like anyone else.
 
 FORMAT (players ordered by net, highest first):
 
 ⛳ BackNine — Weekend Game Plan
-<one-line Letterman cold open, varies each time; it is Friday, two days left — "making the turn" is Tuesday's line, don't use it>
+<one-line Letterman cold open, varies each time; it is Friday, two days left — "making the turn" is Wednesday's line, don't use it>
 
 🥇 <headline>
 🥈 <headline>
