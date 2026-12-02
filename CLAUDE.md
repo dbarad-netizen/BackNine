@@ -103,6 +103,14 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   not by asking the model to check its past briefings. `voice_violations`
   also bounces an order anywhere in the text and any clock time that is
   not in the facts.
+- **Count every model call** (2026-12-02, "burning through Coach credits"
+  with nothing to say where). `ai_usage.py` wraps `Messages.create` and
+  writes surface, model and tokens to `public.ai_usage`; read that table
+  before guessing about cost. A briefing can take up to three model calls
+  (draft, truncation retry, voice rewrite), so a stricter
+  `voice_violations` costs money. Never regenerate what you already have:
+  a briefing written before today's data landed is held in memory three
+  hours, and a failed generation waits ten minutes before retrying.
 - **Lead with what went right.** `_briefing_wins` hands Coach Al verified good
   news, ranked; the first sentence is the top win. 35–60 words on an ordinary
   day. He is never told to take it easy unless readiness is under 70.

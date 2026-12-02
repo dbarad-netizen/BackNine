@@ -12,6 +12,7 @@ Routes:
 import asyncio
 import io, logging, os, secrets
 import sbpool  # noqa: F401  — one Supabase client per process (2026-11-03); must precede every other local import
+import ai_usage  # noqa: F401  — counts every Anthropic call by surface (2026-12-02)
 from datetime import datetime, timedelta, timezone, date
 
 log = logging.getLogger(__name__)
@@ -7599,6 +7600,9 @@ async def coach_react(request: Request):
     return {"text": text}
 
 
+_BRIEFING_MEMO: dict = {}   # (user_id, date) → last narrative or failure, in-process (2026-12-02)
+
+
 @app.get("/api/briefing/today")
 async def get_morning_briefing(request: Request, refresh: bool = False, date: Optional[str] = None, allow_no_sleep: bool = False):
     """Return today's Coach Al morning briefing for the current user.
@@ -8080,19 +8084,46 @@ async def get_morning_briefing(request: Request, refresh: bool = False, date: Op
     except Exception:
         pass
 
-    # Generate the narrative
+    # Generate the narrative — but never pay twice for the same thing
+    # (2026-12-02, "burning through Coach credits"):
+    #  · a briefing written before today's data landed is not stored in the
+    #    database, so every app open used to write a new one. It is now held
+    #    in memory for three hours, until today's signal arrives.
+    #  · a failed generation (up to three model calls) used to be retried on
+    #    every open. Ten-minute cooldown.
+    _bm_key = (user_id, today_str)
+    _bm = _BRIEFING_MEMO.get(_bm_key)
+    _bm_now = _time.time()
+    narrative = None
+    if _bm and not refresh:
+        if _bm.get("failed_at") and _bm_now - _bm["failed_at"] < 600:
+            raise HTTPException(status_code=503, detail="briefing unavailable — retrying shortly")
+        # Only the not-stored case: once today has signal the row is in
+        # daily_briefings, and a changed night must be free to regenerate.
+        if (_bm.get("narrative") and not today_has_signal
+                and _bm_now - _bm.get("at", 0) < 3 * 3600):
+            narrative = _bm["narrative"]
     try:
-        narrative = brf.generate(
-            health_context,
-            profile,
-            prediction_status,
-            yesterday_mood=yesterday_mood,
-            briefing_type=briefing_type,
-            type_ctx=type_ctx,
-        )
+        if narrative is None:
+            narrative = brf.generate(
+                health_context,
+                profile,
+                prediction_status,
+                yesterday_mood=yesterday_mood,
+                briefing_type=briefing_type,
+                type_ctx=type_ctx,
+            )
+            if len(_BRIEFING_MEMO) > 500:
+                _BRIEFING_MEMO.clear()
+            if today_has_signal:
+                _BRIEFING_MEMO.pop(_bm_key, None)
+            else:
+                _BRIEFING_MEMO[_bm_key] = {"narrative": narrative, "at": _bm_now}
     except RuntimeError as e:
+        _BRIEFING_MEMO[_bm_key] = {"failed_at": _bm_now}
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
+        _BRIEFING_MEMO[_bm_key] = {"failed_at": _bm_now}
         # Full traceback to Render logs (David 2026-09-11): this except
         # used to swallow the stack trace, leaving nothing but a bare
         # "500" access line — undebuggable from the dashboard.
