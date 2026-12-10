@@ -6,8 +6,8 @@ This module is the curated, BackNine-shipped library of well-known programs
 the user can browse and start a session from — without designing one from
 scratch.
 
-Selection skews toward the men-50+ persona: programs that build / preserve
-strength, are sustainable long-term, and don't require a Crossfit-tier
+Selection favours programs any adult can keep up (audience widened beyond
+men 50+ on 2026-12-10): they build / preserve strength, are sustainable long-term, and don't require a Crossfit-tier
 warm-up. Each program is a name + short description + a list of sessions,
 where each session is an ordered list of exercise names (no sets/reps —
 the user fills those in via the WorkoutLogger when they start the session).
@@ -163,7 +163,7 @@ SYSTEM_TEMPLATES: list[dict] = [
         "days_per_week": 4,
         "tag":         "Strength",
         "summary":     "Jim Wendler's slow-progression strength program. Four days a week, one of the main lifts per session plus two assistance lifts. Built for longevity.",
-        "why_for_50":  "Slow, sustainable PR-chasing. The 5/3/1 protocol is conservative enough that strength gains last through your 60s and beyond. Auto-regulating by AMRAP set protects against overreach.",
+        "why_for_50":  "Slow, sustainable PR-chasing. The 5/3/1 protocol is conservative enough that strength gains keep coming for decades. Auto-regulating by AMRAP set protects against overreach.",
         "sessions": [
             {
                 "name": "Press Day",
@@ -213,7 +213,7 @@ SYSTEM_TEMPLATES: list[dict] = [
         "days_per_week": 4,
         "tag":         "Strength + Mobility",
         "summary":     "Two strength days, one mobility/stretching session, one zone-2 cardio day. Built for adults whose joints don't bounce back like they used to.",
-        "why_for_50":  "Pairing strength with deliberate mobility work directly addresses the stiffness most adults over 50 cite as their biggest training limiter. The Zone 2 day reinforces cardiovascular base without recovery cost.",
+        "why_for_50":  "Pairing strength with deliberate mobility work directly addresses stiffness, the training limiter people cite most as the years add up. The Zone 2 day reinforces cardiovascular base without recovery cost.",
         "sessions": [
             {
                 "name": "Strength A — Push focus",

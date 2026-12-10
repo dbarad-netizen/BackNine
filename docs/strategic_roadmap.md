@@ -1,5 +1,12 @@
 # BackNine — Strategic Roadmap (June 2026)
 
+> **AUDIENCE UPDATE — 2026-12-10.** BackNine is now a weekly health league for
+> anyone with a wearable and a small group (friends or family), not "men 50+".
+> Two of the four most consistent players were David's nephew and niece, and
+> nobody joined because of golf: golf is the voice, not the market. Everything
+> below that says "men 50+" is history, kept for the reasoning. Current
+> doctrine lives in `CLAUDE.md`.
+
 > A live planning doc for what to build next, why, and in what order.
 > Owner: David (Strategy D, Inc). Updated as priorities shift.
 
@@ -33,9 +40,9 @@ The four open questions from the original draft are now answered.
 | Decision | Direction |
 |---|---|
 | **Commercial path** | Build something *we* love first, then take it commercial. Personal-first, commercial-eventual. |
-| **Target persona** | **Men 50+** to start. Sharp persona. Expand to other demos once the core loop works. |
+| **Target persona** | **Anyone with a wearable and a group** (since 2026-12-10). Was: men 50+ to start. The pitch stays specific: a weekly league for you and your group, scored by your watch. |
 | **Pricing** | **Free tier + $1.99 / month + $20 / year.** Money-back / free months for referrals of new paying users. Affiliate revenue layered on top. |
-| **Family plan** | **No.** Audience is single users (men 50+); a family plan dilutes the positioning. Revisit when expanding to women 50+. |
+| **Family plan** | **Open question again** (2026-12-10): families turned out to be half the active league. Was: no, on the grounds that the audience was single men 50+. |
 | **Platform** | **iOS first** (matches the existing Oura + Apple Health bias and the BackNineHealthSync work-in-flight). Cross-platform expansion after iOS is solid. |
 | **App Store name** | TBD — decide before commercial launch. "BackNine" leans golf/age-50+ which fits the persona; debate whether to lean in explicitly or keep it ambient. |
 

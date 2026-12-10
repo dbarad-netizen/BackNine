@@ -14,7 +14,7 @@
  * so no DB churn when we iterate on the library.
  *
  * Persona note: the programs tilt toward strength + sustainability for
- * the men-50+ demo. Each card also includes a "Why this works after 50"
+ * the men-50+ demo. Each card also includes a "Why it works"
  * blurb because the demo cares about that framing.
  */
 
@@ -93,7 +93,7 @@ export default function SystemTemplatesBrowser({ onStartSession }: Props) {
                   <p className="text-xs text-gray-700 leading-relaxed">{t.summary}</p>
                   {t.why_for_50 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
-                      <p className="text-[10px] uppercase tracking-wide font-semibold text-amber-800 mb-0.5">Why this works after 50</p>
+                      <p className="text-[10px] uppercase tracking-wide font-semibold text-amber-800 mb-0.5">Why it works</p>
                       <p className="text-[11px] text-amber-900 leading-snug">{t.why_for_50}</p>
                     </div>
                   )}

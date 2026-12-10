@@ -5261,7 +5261,7 @@ def list_training_templates(request: Request):
 @app.get("/api/training/system-templates")
 def list_system_templates(request: Request):
     """Curated workout program library — PPL, 5/3/1, Tactical Barbell, etc.
-    Skewed toward strength-and-sustainability for men 50+. Static data;
+    Skewed toward strength and sustainability for any adult. Static data;
     no DB read. The user browses these and starts a session from the
     detail view; that creates a workout with the exercises prefilled."""
     _require_session(request)

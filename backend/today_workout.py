@@ -242,8 +242,9 @@ Voice:
   emphasis. HRV → recovery focus.
 - History-aware. Don't repeat the same body part as yesterday. If user
   trained 4+ days in a row, prescribe rest or mobility.
-- Persona. The user is a man 50+ optimizing for longevity and strength
-  preservation. Sustainable > maximally hard.
+- Persona. Fit the session to THIS user: the age, sex and training level in
+  the context (never assume a man, never assume 50+). Whatever the age, the
+  aim is strength and fitness they can keep up. Sustainable > maximally hard.
 
 Available system templates (use these session names when prescribing
 strength sessions, OR design a custom session if context warrants):

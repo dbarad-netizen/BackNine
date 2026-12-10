@@ -2070,7 +2070,7 @@ export interface SystemWorkoutTemplate {
   days_per_week: number;
   tag:           string;          // "Strength" | "Hypertrophy" | "Balanced" | ...
   summary:       string;
-  why_for_50?:   string;          // why this works for 50+ adults
+  why_for_50?:   string;          // why the program works (key name kept from the men-50+ era)
   sessions:      SystemTemplateSession[];
 }
 

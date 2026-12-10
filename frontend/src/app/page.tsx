@@ -176,7 +176,7 @@ export default function LandingPage() {
           <ul className="mt-8 grid sm:grid-cols-3 gap-4">
             {[
               { emoji: "📄", title: "Doctor Report",  body: "One-page PDF summarizing your BP, sleep, weight, and lab trends. Print it, email it, share a private link." },
-              { emoji: "🩺", title: "Visit Prep Mode", body: "Two weeks before your appointment, we help you draft the questions worth asking based on what your data shows." },
+              { emoji: "🧪", title: "Lab Upload",     body: "Upload a lab PDF and BackNine reads the values in, with reference ranges and the trend since your last panel." },
               { emoji: "🚨", title: "Clinical Flags",  body: "Sustained blood pressure over 140/90? We surface it here and in the report. No opinions — the numbers, sourced." },
             ].map(f => (
               <li key={f.title} className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">

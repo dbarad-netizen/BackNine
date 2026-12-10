@@ -1,5 +1,12 @@
 # BackNine — Business Brief
 
+> **AUDIENCE UPDATE — 2026-12-10.** BackNine is now a weekly health league for
+> anyone with a wearable and a small group (friends or family), not "men 50+".
+> Two of the four most consistent players were David's nephew and niece, and
+> nobody joined because of golf: golf is the voice, not the market. Everything
+> below that says "men 50+" is history, kept for the reasoning. Current
+> doctrine lives in `CLAUDE.md`.
+
 ## What we're building
 
 BackNine is a personal longevity dashboard for men over 50. It aggregates data from wearables (Oura Ring is primary today; Apple Health via Health Auto Export is being added; Withings is planned), combines it with manual inputs (workouts, meals, symptoms, private reflection journal, biometrics), and organizes everything around a single AI coach called Coach Al. Coach Al reads the user's data across sleep, training, nutrition, recovery, and lifestyle tags to answer questions in chat, generate a daily briefing, prescribe a daily workout ("Today's Workout"), suggest a daily eating plan ("Today's Plate"), and surface weekly patterns as "Insights."
