@@ -18,3 +18,15 @@ alter table public.league_live_standings add constraint league_live_standings_pk
 alter table public.league_live_standings drop constraint if exists league_live_standings_week_league_key;
 
 alter table public.coffee_ledger drop constraint if exists coffee_ledger_week_start_key;
+
+-- PHASE 2 was applied on 2026-12-10 (migration
+-- `league_groups_phase2_and_multi_prep`), together with: unique
+-- (user_id, league_group_id) on league_group_members and
+-- league_groups.auto_created.
+--
+-- PHASE 3 — a player in several leagues. Run only AFTER the backend with
+-- lg.add_member (check-then-insert, no on_conflict="user_id") is live.
+
+alter table public.league_group_members drop constraint if exists league_group_members_pkey;
+alter table public.league_group_members add constraint league_group_members_pkey primary key (user_id, league_group_id);
+alter table public.league_group_members drop constraint if exists league_group_members_user_league_key;

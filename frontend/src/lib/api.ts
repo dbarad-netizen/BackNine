@@ -3345,19 +3345,27 @@ export const api = {
       return request(`/api/friends/${encodeURIComponent(friend_user_id)}/profile`);
     },
     /** This week's auto-grouped league standings (Duolingo-style). */
-    league(): Promise<LeagueResponse> {
-      return request("/api/leagues/current");
+    league(leagueId?: number | null): Promise<LeagueResponse> {
+      return request(`/api/leagues/current${leagueId ? `?league=${leagueId}` : ""}`);
     },
     /** Frozen final card for the week starting `w` (Monday). Null standings when not closed yet. */
-    finalCard(w?: string): Promise<FinalCard> {
-      return request(`/api/leagues/final${w ? `?w=${encodeURIComponent(w)}` : ""}`);
+    finalCard(w?: string, leagueId?: number | null): Promise<FinalCard> {
+      const qs = [w ? `w=${encodeURIComponent(w)}` : "", leagueId ? `league=${leagueId}` : ""].filter(Boolean).join("&");
+      return request(`/api/leagues/final${qs ? `?${qs}` : ""}`);
     },
     /** The organizer's kit: league name, reusable join link, ready-made message. */
-    leagueInvite(): Promise<LeagueInvite> {
-      return request("/api/leagues/invite");
+    leagueInvite(leagueId?: number | null): Promise<LeagueInvite> {
+      return request(`/api/leagues/invite${leagueId ? `?league=${leagueId}` : ""}`);
     },
-    renameLeague(name: string): Promise<{ ok: boolean; name: string }> {
-      return request("/api/leagues/name", { method: "POST", body: JSON.stringify({ name }) });
+    renameLeague(name: string, leagueId: number): Promise<{ ok: boolean; name: string }> {
+      return request("/api/leagues/name", { method: "POST", body: JSON.stringify({ name, league: leagueId }) });
+    },
+    /** Start another league; you keep the ones you already play in. */
+    createLeague(name: string): Promise<{ ok: boolean; league: { id: number; name?: string } }> {
+      return request("/api/leagues/create", { method: "POST", body: JSON.stringify({ name }) });
+    },
+    leaveLeague(leagueId: number): Promise<{ ok: boolean }> {
+      return request("/api/leagues/leave", { method: "POST", body: JSON.stringify({ league: leagueId }) });
     },
     /** Week pace: snapshots so far, par, same-pace projection, what it takes. */
     pace(): Promise<WeekPace> {
@@ -3742,8 +3750,11 @@ export interface LeagueBreakdown {
   total: number;       // sums to your league score
 }
 
+export interface LeagueCard { id: number; name: string; is_owner: boolean; member_count: number }
+
 export interface LeagueInvite {
-  league: { id: number; name: string; is_owner: boolean; member_count: number };
+  league: LeagueCard;
+  leagues?: LeagueCard[];
   code: string;
   /** Reusable link: whoever signs up through it joins the sender's league. */
   url: string;
@@ -3764,6 +3775,8 @@ export interface LeagueResponse {
     name?:      string;
     is_owner?:  boolean;
   } | null;
+  /** Every league this player is in (2026-12-10) — drives the switcher. */
+  leagues?:     LeagueCard[];
   standings:    LeagueStanding[];
   me_rank:      number | null;
   days_left:    number | null;

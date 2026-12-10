@@ -2190,7 +2190,7 @@ async def coffee_record(request: Request, week_end: Optional[str] = None, force:
 
 
 @app.get("/api/leagues/final")
-def get_final_card(request: Request, w: Optional[str] = None):
+def get_final_card(request: Request, w: Optional[str] = None, league: Optional[int] = None):
     """The frozen final card for the week starting `w` (Monday). The
     Monday text links here; without this the link landed on a fresh,
     empty week (David 2026-10-31)."""
@@ -2200,7 +2200,9 @@ def get_final_card(request: Request, w: Optional[str] = None):
     if not db:
         return {"week_start": w, "standings": None}
     try:
-        _my_league = lg.league_of(db, me) or lg.FOUNDING_LEAGUE
+        _my_league = league if (league is not None and lg.is_member(db, me, league)) else lg.default_league(db, me)
+        if _my_league is None:
+            return {"week_start": w, "standings": None}
         q = (db.table("coffee_ledger").select("week_start, final_standings, closed_at, loser_user_id, winner_user_id, settled_at")
                .eq("league_id", _my_league))
         q = q.eq("week_start", w) if w else q.order("week_start", desc=True)
@@ -8318,7 +8320,18 @@ async def create_friend_invite(request: Request):
         raise HTTPException(status_code=500, detail=f"could not create invite: {e}")
 
 
-def _join_league_from_friendship(result, accepter_id: str) -> None:
+def _split_league_code(raw: str) -> tuple[str, Optional[int]]:
+    """An invite link's code is `CODE` or `CODE.<league id>` (2026-12-10:
+    a player in several leagues invites to a particular one)."""
+    code, _, tail = (raw or "").strip().upper().partition(".")
+    try:
+        gid = int(tail) if tail else None
+    except ValueError:
+        gid = None
+    return code, gid
+
+
+def _join_league_from_friendship(result, accepter_id: str, gid: Optional[int] = None) -> None:
     """An invite is an invitation to the inviter's league (2026-12-10).
     `result` is the friendship row an accept returned. Best-effort: a
     league hiccup never fails the friend connection."""
@@ -8330,7 +8343,7 @@ def _join_league_from_friendship(result, accepter_id: str) -> None:
         if inviter == accepter_id or not inviter:
             inviter = a if b == accepter_id else b if a == accepter_id else None
         if inviter and inviter != accepter_id:
-            lg.join_inviters_league(get_supabase(), inviter, accepter_id)
+            lg.join_inviters_league(get_supabase(), inviter, accepter_id, gid)
     except Exception:
         log.exception("league join after invite failed for %s", accepter_id[:10])
 
@@ -8344,7 +8357,7 @@ async def accept_friend_invite(request: Request):
     session = _require_session(request)
     user_id = session["user_id"]
     body = await request.json()
-    code = (body.get("code") or "").strip().upper()
+    code, _lg_id = _split_league_code(body.get("code") or "")
     if not code:
         raise HTTPException(status_code=400, detail="code is required")
     try:
@@ -8355,7 +8368,7 @@ async def accept_friend_invite(request: Request):
         referrer_id = (result or {}).get("referrer_id") if isinstance(result, dict) else None
         if referrer_id:
             _credit_referral(referrer_id, user_id, months=1)
-        _join_league_from_friendship(result, user_id)
+        _join_league_from_friendship(result, user_id, _lg_id)
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8380,12 +8393,14 @@ async def accept_friend_referral(request: Request):
     session = _require_session(request)
     user_id = session["user_id"]
     body = await request.json()
-    code = (body.get("code") or "").strip().upper()
+    code, _lg_id = _split_league_code(body.get("code") or "")
     if not code:
         raise HTTPException(status_code=400, detail="code is required")
     try:
         result = frd.accept_referral(code, user_id, _display_name_for(user_id))
-        _join_league_from_friendship(result, user_id)
+        if isinstance(result, dict) and result.get("self"):
+            return {"ok": True, "self": True}
+        _join_league_from_friendship(result, user_id, _lg_id)
         return {"ok": True, **(result if isinstance(result, dict) else {})}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8396,7 +8411,7 @@ async def accept_friend_referral(request: Request):
 # ── Weekly Leagues ────────────────────────────────────────────────────────────
 
 @app.get("/api/leagues/current")
-def get_current_league(request: Request):
+def get_current_league(request: Request, league: Optional[int] = None):
     """Join (or fetch) this week's league for the current user and return live
     standings ranked by weekly step count. Soft-fails to an empty payload so a
     league hiccup never breaks the Scorecard."""
@@ -8408,8 +8423,9 @@ def get_current_league(request: Request):
         from backports.zoneinfo import ZoneInfo  # type: ignore
     today_et = datetime.now(tz=ZoneInfo("America/New_York")).date().isoformat()
     try:
-        return lg.get_current_league(user_id, today_et)
+        return lg.get_current_league(user_id, today_et, tier=league)
     except Exception:
+        log.exception("league card failed for %s", user_id[:10])
         return {"league": None, "standings": [], "me_rank": None, "days_left": None, "member_count": 0}
 
 
@@ -8417,17 +8433,17 @@ LEAGUE_INVITE_BASE = os.getenv("PUBLIC_APP_URL", "https://www.backnine.health").
 
 
 @app.get("/api/leagues/invite")
-def get_league_invite(request: Request):
+def get_league_invite(request: Request, league: Optional[int] = None):
     """Everything the organizer needs to bring people in (2026-12-10): the
-    league's name, a reusable link that joins the sender's league, and a
-    ready-made message to send with it."""
+    league's name, a reusable link that joins THIS league, and a ready-made
+    message to send with it."""
     session = _require_session(request)
     user_id = session["user_id"]
     db = get_supabase()
-    gid = lg.ensure_league(db, user_id)
+    gid = league if (league is not None and lg.is_member(db, user_id, league)) else lg.ensure_league(db, user_id)
     info = lg.group_info(db, gid)
     ref = frd.get_or_create_referral(user_id, _display_name_for(user_id))
-    url = f"{LEAGUE_INVITE_BASE}/?ref={ref['code']}"
+    url = f"{LEAGUE_INVITE_BASE}/?ref={ref['code']}.{gid}"
     members = lg.group_member_ids(db, gid)
     message = (
         "I'm running a weekly health league on BackNine and want you in it. "
@@ -8440,12 +8456,13 @@ def get_league_invite(request: Request):
                    "is_owner": info.get("owner_user_id") == user_id, "member_count": len(members)},
         "code": ref["code"], "url": url, "message": message,
         "start_url": f"{LEAGUE_INVITE_BASE}/start",
+        "leagues": lg.league_cards(db, user_id),
     }
 
 
 @app.post("/api/leagues/name")
 async def rename_league(request: Request):
-    """The organizer names the league. Body: { name }."""
+    """The organizer names the league. Body: { name, league }."""
     session = _require_session(request)
     user_id = session["user_id"]
     body = await request.json()
@@ -8453,12 +8470,50 @@ async def rename_league(request: Request):
     if len(name) < 2:
         raise HTTPException(status_code=400, detail="name is too short")
     db = get_supabase()
-    gid = lg.league_of(db, user_id)
+    try:
+        gid = int(body.get("league")) if body.get("league") is not None else lg.default_league(db, user_id)
+    except (TypeError, ValueError):
+        gid = None
     info = lg.group_info(db, gid) if gid is not None else {}
     if gid is None or info.get("owner_user_id") != user_id:
         raise HTTPException(status_code=403, detail="only the organizer can rename the league")
     db.table("league_groups").update({"name": name}).eq("id", gid).execute()
     return {"ok": True, "name": name}
+
+
+@app.post("/api/leagues/create")
+async def create_league(request: Request):
+    """Start another league (2026-12-10): the caller is its organizer and
+    first player, and keeps every league they already play in. Body: { name }."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    body = await request.json()
+    db = get_supabase()
+    if len(lg.leagues_of(db, user_id)) >= lg.MAX_LEAGUES_PER_PLAYER:
+        raise HTTPException(status_code=400, detail=f"you can play in up to {lg.MAX_LEAGUES_PER_PLAYER} leagues")
+    try:
+        gid = lg.create_group(db, user_id, name=body.get("name"))
+    except Exception as e:
+        log.exception("league create failed for %s", user_id[:10])
+        raise HTTPException(status_code=500, detail=f"could not create the league: {e}")
+    return {"ok": True, "league": {"id": gid, **{k: v for k, v in lg.group_info(db, gid).items() if k == "name"}}}
+
+
+@app.post("/api/leagues/leave")
+async def leave_league(request: Request):
+    """Leave one league. Body: { league }. Your other leagues are untouched."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    body = await request.json()
+    db = get_supabase()
+    try:
+        gid = int(body.get("league"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="league is required")
+    if not lg.is_member(db, user_id, gid):
+        raise HTTPException(status_code=404, detail="you are not in that league")
+    lg.leave_group(db, user_id, gid)
+    return {"ok": True}
 
 
 @app.get("/api/leagues/pace")

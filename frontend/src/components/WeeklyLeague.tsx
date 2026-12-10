@@ -94,6 +94,16 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
   const [showFinal, setShowFinal] = useState(true);
   // Invite sheet (2026-12-10): link + ready-made message, always one tap away.
   const [showInvite, setShowInvite] = useState(false);
+  // Which league's card is showing (2026-12-10: a player can be in several).
+  // Remembered on this device; null = the server's pick (your biggest league).
+  const [leagueId, setLeagueId] = useState<number | null>(() => {
+    try { const v = Number(localStorage.getItem("bn_league") || ""); return v > 0 ? v : null; } catch { return null; }
+  });
+  const pickLeague = (id: number) => {
+    try { localStorage.setItem("bn_league", String(id)); } catch { /* noop */ }
+    setLoading(true);
+    setLeagueId(id);
+  };
   useEffect(() => {
     let w = "";
     try { w = new URLSearchParams(window.location.search).get("w") || ""; } catch { /* noop */ }
@@ -102,8 +112,8 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
     const monday = new Date(w + "T12:00:00");
     const sunday = new Date(monday.getTime() + 6 * 86400_000);
     if (isNaN(monday.getTime()) || sunday.getTime() > Date.now()) return;
-    api.friends.finalCard(w).then(fc => { if (fc?.standings) setFinalCard(fc); }).catch(() => { /* soft */ });
-  }, []);
+    api.friends.finalCard(w, leagueId).then(fc => setFinalCard(fc?.standings ? fc : null)).catch(() => { /* soft */ });
+  }, [leagueId]);
   const [showPace, setShowPace] = useState<boolean>(() => {
     try { return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("from") === "friday"; }
     catch { return false; }
@@ -133,7 +143,7 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
     let lastFetch = 0;
     const load = () => {
       lastFetch = Date.now();
-      api.friends.league()
+      api.friends.league(leagueId)
         .then(res => { if (!cancelled) setData(res); })
         .catch(() => { /* soft-fail */ })
         .finally(() => { if (!cancelled) setLoading(false); });
@@ -149,7 +159,7 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
       document.removeEventListener("visibilitychange", onWake);
       window.removeEventListener("focus", onWake);
     };
-  }, []);
+  }, [leagueId]);
 
   if (loading) {
     return (
@@ -179,7 +189,13 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
 
   return (
     <section className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
-      {showInvite && <LeagueInviteSheet onClose={() => setShowInvite(false)} />}
+      {showInvite && (
+        <LeagueInviteSheet
+          leagueId={league.id ?? null}
+          onClose={() => setShowInvite(false)}
+          onSwitch={id => { setShowInvite(false); pickLeague(id); }}
+        />
+      )}
       {finalCard?.standings && showFinal && (
         <FinalCardPanel card={finalCard} leagueName={data?.league?.name ?? "BackNine League"} onDismiss={() => setShowFinal(false)} />
       )}
@@ -223,6 +239,23 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
           )}
         </div>
       </div>
+
+      {/* League switcher — only when you play in more than one */}
+      {(data.leagues?.length ?? 0) > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto px-4 py-2 border-b border-gray-100 bg-gray-50">
+          {data.leagues!.map(l => (
+            <button
+              key={l.id}
+              onClick={() => l.id !== league.id && pickLeague(l.id)}
+              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors ${
+                l.id === league.id ? "bg-[#1B3829] text-white border-[#1B3829]" : "bg-white text-gray-700 border-gray-200 hover:border-[#1B3829]"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Standings */}
       <div className="divide-y divide-gray-50">

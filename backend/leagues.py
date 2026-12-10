@@ -600,23 +600,34 @@ def fair_scores(rows: dict[str, dict]) -> tuple[dict[str, Optional[int]], list[s
 # ── League groups (2026-12-10) ─────────────────────────────────────────────
 # Until now there was ONE league: everyone who opened the app landed on
 # David's card. That cannot survive a second group of friends, so a league
-# is now a group (`league_groups`), a player is in exactly one
-# (`league_group_members`), and `leagues.tier` carries the group id for the
-# weekly rows. League 1 is the founding league. The roster's source of truth
-# is league_group_members; the weekly `league_members` rows are synced from it.
+# is now a group (`league_groups`) and `leagues.tier` carries the group id
+# for the weekly rows. League 1 is the founding league. The roster's source
+# of truth is league_group_members; the weekly `league_members` rows are
+# synced from it.
+#
+# A player can be in SEVERAL leagues (David, same day: "I do not like only
+# one league per player") — the family card and the friends card are
+# different fields. Strokes are scored against your own usual, so a player's
+# net is the same on every card; only the company differs.
 
 FOUNDING_LEAGUE = 1
+MAX_LEAGUES_PER_PLAYER = 8
 
 
-def league_of(sb, user_id: str) -> Optional[int]:
-    """The league group this player belongs to, or None."""
+def leagues_of(sb, user_id: str) -> list[int]:
+    """Every league this player is in, oldest membership first."""
     try:
-        res = sb.table("league_group_members").select("league_group_id").eq("user_id", user_id).limit(1).execute()
-        if res.data:
-            return int(res.data[0]["league_group_id"])
+        res = sb.table("league_group_members").select("league_group_id, joined_at").eq("user_id", user_id).execute()
+        rows = sorted((res.data or []), key=lambda r: str(r.get("joined_at") or ""))
+        out: list[int] = []
+        for r in rows:
+            g = int(r["league_group_id"])
+            if g not in out:
+                out.append(g)
+        return out
     except Exception as exc:
-        log.warning("league_of failed for %s: %r", user_id[:10], exc)
-    return None
+        log.warning("leagues_of failed for %s: %r", user_id[:10], exc)
+        return []
 
 
 def group_member_ids(sb, gid: int) -> list[str]:
@@ -628,14 +639,45 @@ def group_member_ids(sb, gid: int) -> list[str]:
         return []
 
 
+def is_member(sb, user_id: str, gid: int) -> bool:
+    return gid in leagues_of(sb, user_id)
+
+
+def default_league(sb, user_id: str) -> Optional[int]:
+    """The card a player sees first: their biggest league, oldest on a tie."""
+    mine = leagues_of(sb, user_id)
+    if not mine:
+        return None
+    if len(mine) == 1:
+        return mine[0]
+    sizes = {g: len(group_member_ids(sb, g)) for g in mine}
+    return sorted(mine, key=lambda g: (-sizes[g], mine.index(g)))[0]
+
+
+def league_of(sb, user_id: str) -> Optional[int]:
+    """Back-compat name for the player's default league."""
+    return default_league(sb, user_id)
+
+
 def group_info(sb, gid: int) -> dict:
     try:
-        res = sb.table("league_groups").select("id, name, owner_user_id").eq("id", gid).limit(1).execute()
+        res = sb.table("league_groups").select("id, name, owner_user_id, auto_created").eq("id", gid).limit(1).execute()
         if res.data:
             return res.data[0]
     except Exception as exc:
         log.warning("group_info failed for league %s: %r", gid, exc)
     return {"id": gid, "name": "Your League", "owner_user_id": None}
+
+
+def league_cards(sb, user_id: str) -> list[dict]:
+    """The player's leagues for the switcher: id, name, owner flag, size."""
+    out = []
+    for g in leagues_of(sb, user_id):
+        info = group_info(sb, g)
+        out.append({"id": g, "name": info.get("name") or "Your League",
+                    "is_owner": info.get("owner_user_id") == user_id,
+                    "member_count": len(group_member_ids(sb, g))})
+    return out
 
 
 def active_group_ids(sb, min_members: int = 2) -> list[int]:
@@ -666,13 +708,30 @@ def _first_name(sb, user_id: str) -> str:
     return nm if nm and nm.lower() not in {"friend", "backnine"} else ""
 
 
-def create_group(sb, owner_id: str) -> int:
-    first = _first_name(sb, owner_id)
-    name = f"{first}'s League" if first else "My League"
-    ins = sb.table("league_groups").insert({"name": name, "owner_user_id": owner_id}).execute()
+def add_member(sb, user_id: str, gid: int) -> None:
+    """Idempotent. No upsert: the table's unique key changed shape between
+    deploys (user_id alone → user_id + league), and a plain check-then-insert
+    is right under both."""
+    ex = (sb.table("league_group_members").select("user_id").eq("user_id", user_id)
+            .eq("league_group_id", gid).limit(1).execute())
+    if ex.data:
+        return
+    sb.table("league_group_members").insert({"user_id": user_id, "league_group_id": gid}).execute()
+    log.info("league join: %s → league %s", user_id[:10], gid)
+
+
+def create_group(sb, owner_id: str, name: Optional[str] = None, auto: bool = False) -> int:
+    """A new league with `owner_id` as organizer and first player. `auto` marks
+    the league every invite-less newcomer is given, so it can be cleaned up
+    if they turn out to have been invited after all."""
+    clean = " ".join(str(name or "").split())[:40]
+    if len(clean) < 2:
+        first = _first_name(sb, owner_id)
+        clean = f"{first}'s League" if first else "My League"
+    ins = sb.table("league_groups").insert({"name": clean, "owner_user_id": owner_id, "auto_created": bool(auto)}).execute()
     gid = int(ins.data[0]["id"])
-    sb.table("league_group_members").upsert({"user_id": owner_id, "league_group_id": gid}, on_conflict="user_id").execute()
-    log.info("league created: %s (%s) by %s", gid, name, owner_id[:10])
+    add_member(sb, owner_id, gid)
+    log.info("league created: %s (%s) by %s auto=%s", gid, clean, owner_id[:10], auto)
     return gid
 
 
@@ -690,15 +749,15 @@ def _drop_from_current_week(sb, gid: int, user_id: str) -> None:
         log.warning("drop from current week failed (%s, league %s): %r", user_id[:10], gid, exc)
 
 
+def leave_group(sb, user_id: str, gid: int) -> None:
+    sb.table("league_group_members").delete().eq("user_id", user_id).eq("league_group_id", gid).execute()
+    _drop_from_current_week(sb, gid, user_id)
+    log.info("league leave: %s left league %s", user_id[:10], gid)
+
+
 def join_group(sb, user_id: str, gid: int) -> int:
-    """Move a player into league `gid` (one league per player)."""
-    old = league_of(sb, user_id)
-    if old == gid:
-        return gid
-    sb.table("league_group_members").upsert({"user_id": user_id, "league_group_id": gid}, on_conflict="user_id").execute()
-    if old is not None:
-        _drop_from_current_week(sb, old, user_id)
-    log.info("league join: %s → league %s (was %s)", user_id[:10], gid, old)
+    """Add a player to league `gid`. Their other leagues are untouched."""
+    add_member(sb, user_id, gid)
     return gid
 
 
@@ -721,44 +780,56 @@ def _inviter_league(sb, user_id: str) -> Optional[int]:
         if other not in cands:
             cands.append(other)
     for other in cands:
-        g = league_of(sb, other)
+        g = default_league(sb, other)
         if g is not None and len(group_member_ids(sb, g)) >= 2:
             return g
     for other in cands:
-        g = league_of(sb, other)
+        g = default_league(sb, other)
         if g is not None:
             return g
     return None
 
 
 def ensure_league(sb, user_id: str) -> int:
-    """Every player has a league. No league yet: join the league of the
-    friend who invited you; no such friend: you start your own."""
-    gid = league_of(sb, user_id)
+    """Every player has at least one league. None yet: join the league of the
+    friend who invited you; no such friend: you start your own. Raises if a
+    league can be neither found nor made — callers show an empty card; a
+    stranger is never dropped onto someone else's."""
+    gid = default_league(sb, user_id)
     if gid is not None:
         return gid
     inv = _inviter_league(sb, user_id)
     if inv is not None:
         return join_group(sb, user_id, inv)
-    try:
-        return create_group(sb, user_id)
-    except Exception as exc:
-        # Never strand an existing player off the board over a failed insert.
-        log.warning("create_group failed for %s: %r — founding league", user_id[:10], exc)
-        return FOUNDING_LEAGUE
+    return create_group(sb, user_id, auto=True)
 
 
-def join_inviters_league(sb, inviter_id: str, accepter_id: str) -> Optional[int]:
-    """An invite link is an invitation to the inviter's league. The accepter
-    moves there unless they already play in a league with other people."""
+def _discard_auto_solo_leagues(sb, user_id: str, keep: int) -> None:
+    """A newcomer who opened the app before their invite was applied was
+    given a league of one. Now that they are on a real card, remove it."""
+    for g in leagues_of(sb, user_id):
+        if g == keep or g == FOUNDING_LEAGUE:
+            continue
+        info = group_info(sb, g)
+        if info.get("auto_created") and info.get("owner_user_id") == user_id and group_member_ids(sb, g) == [user_id]:
+            try:
+                leave_group(sb, user_id, g)
+                sb.table("league_groups").delete().eq("id", g).execute()
+            except Exception as exc:
+                log.warning("discard solo league %s failed: %r", g, exc)
+
+
+def join_inviters_league(sb, inviter_id: str, accepter_id: str, gid: Optional[int] = None) -> Optional[int]:
+    """An invite link is an invitation to a league: the one named in the link
+    (`gid`) when the inviter really is in it, else the inviter's main league.
+    The accepter keeps any other leagues they play in."""
     try:
-        target = ensure_league(sb, inviter_id)
-        cur = league_of(sb, accepter_id)
-        if cur == target:
-            return target
-        if cur is not None and len(group_member_ids(sb, cur)) >= 2:
-            return None          # already in a real league; friendship only
-        return join_group(sb, accepter_id, target)
+        target = gid if (gid is not None and is_member(sb, inviter_id, gid)) else ensure_league(sb, inviter_id)
+        if len(leagues_of(sb, accepter_id)) >= MAX_LEAGUES_PER_PLAYER and not is_member(sb, accepter_id, target):
+            return None
+        join_group(sb, accepter_id, target)
+        _discard_auto_solo_leagues(sb, accepter_id, keep=target)
+        return target
     except Exception as exc:
         log.warning("join_inviters_league failed (%s → %s): %r", accepter_id[:10], inviter_id[:10], exc)
         return None
@@ -816,8 +887,11 @@ def get_current_league(user_id: str, today_str: str, tier: Optional[int] = None)
     """Fetch the user's league for the current week and return live standings.
     `tier` is the league group id (2026-12-10); None = the player's own league."""
     sb = _sb()
-    if tier is None:
-        tier = ensure_league(sb, user_id)
+    # A requested league must be one the player is in; otherwise their main card.
+    # One read in the usual case of a single league (speed is a feature).
+    mine = leagues_of(sb, user_id)
+    if tier is None or tier not in mine:
+        tier = mine[0] if len(mine) == 1 else ensure_league(sb, user_id)
     today = date.fromisoformat(today_str)
     monday = today - timedelta(days=today.weekday())
     sunday = monday + timedelta(days=6)
@@ -924,6 +998,10 @@ def get_current_league(user_id: str, today_str: str, tier: Optional[int] = None)
             "name":       ginfo.get("name") or "Your League",
             "is_owner":   ginfo.get("owner_user_id") == user_id,
         },
+        # Every league this player is in, for the switcher (2026-12-10).
+        "leagues":      ([{"id": tier, "name": ginfo.get("name") or "Your League",
+                           "is_owner": ginfo.get("owner_user_id") == user_id, "member_count": len(standings)}]
+                         if len(mine) <= 1 else league_cards(sb, user_id)),
         "standings":    standings,
         "me_rank":      me_rank,
         "days_left":    days_left,

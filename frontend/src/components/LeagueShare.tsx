@@ -26,21 +26,28 @@ async function copyText(text: string): Promise<boolean> {
 
 // ── Invite sheet ────────────────────────────────────────────────────────────
 
-export function LeagueInviteSheet({ onClose }: { onClose: () => void }) {
+export function LeagueInviteSheet({ leagueId, onClose, onSwitch }: {
+  leagueId?: number | null;
+  onClose: () => void;
+  /** Called with a league id after the player starts (or leaves into) another league. */
+  onSwitch?: (leagueId: number) => void;
+}) {
   const [inv, setInv] = useState<LeagueInvite | null>(null);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [status, setStatus] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [newName, setNewName] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    api.friends.leagueInvite()
+    api.friends.leagueInvite(leagueId)
       .then(r => { if (!cancelled) { setInv(r); setMessage(r.message); setName(r.league.name); } })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [leagueId]);
 
   const flash = (s: string) => { setStatus(s); setTimeout(() => setStatus(cur => (cur === s ? "" : cur)), 2500); };
 
@@ -59,11 +66,32 @@ export function LeagueInviteSheet({ onClose }: { onClose: () => void }) {
     const clean = name.trim();
     if (!inv || clean.length < 2) return;
     try {
-      const r = await api.friends.renameLeague(clean);
+      const r = await api.friends.renameLeague(clean, inv.league.id);
       setInv({ ...inv, league: { ...inv.league, name: r.name } });
       setRenaming(false);
       flash("League renamed");
     } catch { flash("Couldn't rename — try again"); }
+  };
+
+  const startLeague = async () => {
+    const clean = newName.trim();
+    if (clean.length < 2) { flash("Give the league a name"); return; }
+    try {
+      const r = await api.friends.createLeague(clean);
+      if (onSwitch) onSwitch(r.league.id); else onClose();
+    } catch (e) {
+      flash(e instanceof Error && e.message ? e.message : "Couldn't start the league — try again");
+    }
+  };
+
+  const leave = async () => {
+    if (!inv) return;
+    if (!window.confirm(`Leave ${inv.league.name}? You'll come off its card. Your other leagues stay.`)) return;
+    try {
+      await api.friends.leaveLeague(inv.league.id);
+      const other = (inv.leagues ?? []).find(l => l.id !== inv.league.id);
+      if (other && onSwitch) onSwitch(other.id); else { try { localStorage.removeItem("bn_league"); } catch { /* noop */ } window.location.reload(); }
+    } catch { flash("Couldn't leave — try again"); }
   };
 
   return (
@@ -127,11 +155,36 @@ export function LeagueInviteSheet({ onClose }: { onClose: () => void }) {
                 </div>
               )}
 
-              <p className="text-[11px] text-gray-500 leading-relaxed border-t border-gray-100 pt-3">
-                Know another group that should have its own league? Send them{" "}
-                <span className="font-semibold text-gray-700">{inv.start_url.replace(/^https?:\/\/(www\.)?/, "")}</span>{" "}
-                — they start a separate card with their own people.
-              </p>
+              <div className="border-t border-gray-100 pt-3 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Another group?</p>
+                {starting ? (
+                  <div className="flex gap-2">
+                    <input
+                      value={newName}
+                      onChange={e => setNewName(e.target.value)}
+                      maxLength={40}
+                      placeholder="e.g. The Family Card"
+                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:border-[#1B3829]"
+                    />
+                    <button onClick={startLeague} className="rounded-lg bg-[#1B3829] text-white text-xs font-semibold px-3">Start</button>
+                  </div>
+                ) : (
+                  <button onClick={() => setStarting(true)} className="text-xs font-semibold text-[#1B3829] hover:underline">
+                    + Start another league
+                  </button>
+                )}
+                <p className="text-[11px] text-gray-500 leading-relaxed">
+                  You stay in {inv.league.name} and play both — your strokes are the same on every card, only the company changes.
+                  Or send someone{" "}
+                  <span className="font-semibold text-gray-700">{inv.start_url.replace(/^https?:\/\/(www\.)?/, "")}</span>{" "}
+                  to run their own.
+                </p>
+                {(inv.leagues?.length ?? 0) > 1 && (
+                  <button onClick={leave} className="text-[11px] text-gray-500 hover:text-red-600 underline">
+                    Leave {inv.league.name}
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>
