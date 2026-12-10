@@ -222,8 +222,12 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
 - Never paste secrets in chat. Keys live in Render env vars; the APNs `.p8`
   was once committed by mistake (revoked 2026-10-26) — `*.p8` is now ignored.
 - Cowork scheduled tasks compose the Monday/Wednesday/Friday texts from
-  Supabase. Claude cannot edit the live tasks: prompts live in
-  `docs/scheduled-texts/` and David pastes them in. They do no arithmetic: the
+  Supabase. Claude cannot edit the live tasks, so each task holds only a
+  short loader (`docs/scheduled-texts/loader-*.md`, pasted once) that reads
+  its prompt from `public.text_prompts`. The prompts live in
+  `backend/text_prompts/*.md` and are synced to that table on every backend
+  deploy (`_sync_text_prompts`): edit the file, push, done — never ask David
+  to paste a prompt again. They do no arithmetic: the
   20-minute loop writes finished standings to `league_live_standings`
   (`_write_live_standings`) and the Monday close freezes
   `coffee_ledger.final_standings`; the prompts read those rows. Every query

@@ -1,17 +1,44 @@
-# Scheduled text prompts (paste into the live Cowork tasks)
+# Scheduled text prompts
 
-The live BackNine text tasks run in a store Claude's session can't edit, so
-when the prompt changes, the new text lands here and David pastes it in:
+The Monday, Wednesday and Friday texts are composed by Cowork scheduled tasks.
+Claude cannot edit those live tasks, so since 2026-12-10 each task holds only
+a short LOADER that reads its real prompt from the database:
 
-Sidebar → Scheduled → open the task → edit the prompt → replace everything
-with the contents of the matching file → save.
+    backend/text_prompts/<key>.md      the prompt (edit here)
+        ↓  on every backend deploy (`_sync_text_prompts` in main.py)
+    public.text_prompts (key, body)    one row per text
+        ↓  first step of every run
+    the scheduled task                 holds docs/scheduled-texts/loader-<key>.md
 
-| Task (sidebar)                              | File                    | Schedule       |
-|---------------------------------------------|-------------------------|----------------|
-| BackNine Sunday scoreboard text → rename to **Monday final card** | `monday-final-card.md` | **Mon 7:30 AM** (was Sun 4 PM) |
-| BackNine Tuesday midweek check-in text → rename to **Wednesday midweek check-in** | `wednesday-turn.md` | **Wed 4:00 PM** (was Tue 4 PM) |
-| BackNine Friday weekend game plan text      | `friday-weekend-plan.md`| Fri 4:00 PM    |
+To change a text: edit the file in `backend/text_prompts/`, commit, push.
+Render redeploys and the next run uses the new prompt. Nothing to paste.
 
-Last change: 2026-12-10 (b) — each league now has its own standings row, so all three prompts read `league_id = 1` (the founding league); the Monday card gains a "start their own league" line above the Full board link. PASTE ALL THREE BEFORE A SECOND LEAGUE EXISTS, or the texts may read another group's card. Earlier the same day — PRONOUNS line added and the instructions no longer assume every player is "he" (the league is open to anyone); paste all three. Earlier: 2026-12-01 — the midweek text moves from Tuesday to Wednesday 4 PM (Tuesday had one full day on the card; every net was between +1 and −1): reschedule the task and paste `wednesday-turn.md`. "The text has no author" rule added to all three, so paste Monday and Friday again too. Earlier: 2026-11-20 — all three REWRITTEN for strokes-gained scoring: they read finished standings the server writes (`league_live_standings`, `coffee_ledger.final_standings`) and do no arithmetic; no more par or gross. Paste all three. Earlier: 2026-11-15 — THE CLOCK rule in all three (Pacific date from SQL, never the UTC server date; today is always partial). Earlier: 2026-11-09 — Jenna B. added to all three (four-player field, "4th ·" row, median par for players with under 20 days). Earlier: 2026-11-04 — NUMBER RULES in all three (one number per read, rounded, no "bedtime spread" or decimals), Tuesday compares to the final card not "Sunday". Earlier: 2026-10-31 — the week now closes Monday morning: the Sunday text becomes the Monday final card (reschedule the task to Monday 7:30 AM and paste the new prompt); it reads the frozen card the server writes at 6 AM Pacific. Earlier: Tuesday and Friday rank by NET like Sunday; Josh added to all three (three-player field,
-🥉, ties share a medal); Friday text now does the week-as-bank-account
-math and ends with a `Your week:` link that opens the pace chart.
+## One-time setup (paste each loader once)
+
+Sidebar → Scheduled → open the task → replace the whole prompt with the
+contents of the loader file → save.
+
+| Task (sidebar)                    | Paste this loader                   | Schedule     |
+|-----------------------------------|-------------------------------------|--------------|
+| Monday final card                 | `loader-monday-final-card.md`       | Mon 7:30 AM  |
+| Wednesday midweek check-in        | `loader-wednesday-turn.md`          | Wed 4:00 PM  |
+| Friday weekend game plan          | `loader-friday-weekend-plan.md`     | Fri 4:00 PM  |
+
+Only change a loader if the task's key or the Supabase project changes.
+
+## Checking what a task will use
+
+    select key, updated_at, left(body, 80) from text_prompts order by key;
+
+`updated_at` moves only when the file's text actually changed.
+
+## History
+
+2026-12-10 — prompts moved to `backend/text_prompts/` and loaded from the
+database; every query pinned to `league_id = 1` (each league now has its own
+standings row); PRONOUNS line; Monday card gains the "start their own league"
+line. 2026-12-01 — midweek text moved from Tuesday to Wednesday; "the text has
+no author". 2026-11-20 — rewritten for strokes-gained scoring, read finished
+standings, no arithmetic. 2026-11-15 — THE CLOCK (Pacific date from SQL).
+2026-11-09 — Jenna added. 2026-11-04 — NUMBER RULES. 2026-10-31 — week closes
+Monday morning; Sunday text became the Monday final card.

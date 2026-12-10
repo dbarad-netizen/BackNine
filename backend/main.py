@@ -1923,6 +1923,45 @@ def _roll_demo_data_forward() -> None:
             log.exception("demo roll-forward failed for %s", uid)
 
 
+def _sync_text_prompts() -> dict:
+    """backend/text_prompts/*.md → public.text_prompts (2026-12-10).
+
+    The Monday/Wednesday/Friday texts are composed by scheduled tasks whose
+    prompts Claude cannot edit; every change meant David pasting three files.
+    Now each task holds a three-line loader that reads its prompt from this
+    table, and the table is refreshed from the repo on every deploy: edit
+    the file, push, done. Only rows that changed are written."""
+    from pathlib import Path
+    db = get_supabase()
+    folder = Path(__file__).resolve().parent / "text_prompts"
+    if not db or not folder.is_dir():
+        return {"synced": 0, "reason": "no db or no folder"}
+    try:
+        have = {r["key"]: r.get("body") for r in (db.table("text_prompts").select("key, body").execute().data or [])}
+    except Exception:
+        log.exception("text prompts: could not read the table")
+        return {"synced": 0, "reason": "table read failed"}
+    changed = []
+    for f in sorted(folder.glob("*.md")):
+        body = f.read_text(encoding="utf-8").strip()
+        if body and have.get(f.stem) != body:
+            db.table("text_prompts").upsert({
+                "key": f.stem, "body": body, "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="key").execute()
+            changed.append(f.stem)
+    if changed:
+        log.info("text prompts synced: %s", ", ".join(changed))
+    return {"synced": len(changed), "keys": changed}
+
+
+@app.on_event("startup")
+async def _sync_text_prompts_on_startup() -> None:
+    try:
+        await asyncio.to_thread(_sync_text_prompts)
+    except Exception:
+        log.exception("text prompts: startup sync failed")
+
+
 @app.on_event("startup")
 async def _start_inproc_oura_refresh() -> None:
     """In-process scheduler: refresh every user's Oura cache every N
