@@ -2032,35 +2032,97 @@ def _standing_row(r: dict) -> dict:
 
 def _write_live_standings() -> dict:
     """Current week's standings → league_live_standings (2026-11-20). The
-    Wednesday and Friday texts read this row; the model does no arithmetic."""
+    Wednesday and Friday texts read the founding league's row; the model
+    does no arithmetic. One row per league per week since 2026-12-10: every
+    league with two or more players is written, founding league first, and
+    one league failing never blocks another."""
     import scoreboard as scb
     import strokes as _sg
     db = get_supabase()
     if not db:
         return {}
     t = _league_today()
-    week_start = (t - timedelta(days=t.weekday())).isoformat()
-    # The server owns the roster too: make this week's league and carry last
-    # week's members into it, so Monday's standings don't wait for an app open.
+    _mon = t - timedelta(days=t.weekday())
+    week_start = _mon.isoformat()
+    out: dict = {"week_start": week_start, "leagues": {}}
+    for gid in lg.active_group_ids(db):
+        try:
+            # The server owns the roster too: make this week's league row and
+            # sync it from the league group, so Monday doesn't wait for an app open.
+            _lgrow = lg._get_or_create_league(db, gid, week_start, (_mon + timedelta(days=6)).isoformat())
+            ids = lg.sync_week_roster(db, gid, _lgrow["id"]) if _lgrow.get("id") else []
+            if not ids:
+                continue
+            built = scb.build(today=t, ids=ids, live=True)
+            rows = [_standing_row(r) for r in built["rows"]]
+            db.table("league_live_standings").upsert({
+                "week_start": week_start, "league_id": gid, "as_of": t.isoformat(), "standings": rows,
+                "rule": _sg.RULE_TEXT, "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="week_start,league_id").execute()
+            out["leagues"][gid] = len(rows)
+        except Exception:
+            log.exception("live standings failed for league %s", gid)
+    out["players"] = out["leagues"].get(lg.FOUNDING_LEAGUE, 0)
+    return out
+
+
+_CLOSE_RETRY_AT: dict = {}
+
+
+def _leagues_with_week(db, week_start: str) -> list[int]:
+    """League ids that have a card for the week starting `week_start`."""
+    # Only leagues with two or more players on that week's card: a solo
+    # league has no coffee to settle and would be recomputed all Monday.
+    ids: list[int] = []
     try:
-        _mon = t - timedelta(days=t.weekday())
-        _lgrow = lg._get_or_create_league(db, 1, week_start, (_mon + timedelta(days=6)).isoformat())
-        if _lgrow.get("id"):
-            lg._carry_forward_members(db, 1, _lgrow["id"], _mon)
+        res = db.table("leagues").select("id, tier").eq("week_start", week_start).execute()
+        for r in (res.data or []):
+            gid = int(r["tier"])
+            if gid == lg.FOUNDING_LEAGUE:
+                continue
+            n = db.table("league_members").select("user_id").eq("league_id", r["id"]).execute()
+            if len(n.data or []) >= 2:
+                ids.append(gid)
     except Exception:
-        log.exception("live standings: roster carry-forward failed")
-    ids = scb.league_member_ids(db, week_start) or None
-    built = scb.build(today=t, ids=ids, live=True)
-    rows = [_standing_row(r) for r in built["rows"]]
-    db.table("league_live_standings").upsert({
-        "week_start": week_start, "as_of": t.isoformat(), "standings": rows,
-        "rule": _sg.RULE_TEXT, "updated_at": datetime.now(timezone.utc).isoformat(),
-    }, on_conflict="week_start").execute()
-    return {"week_start": week_start, "players": len(rows)}
+        log.exception("leagues_with_week failed for %s", week_start)
+    return [lg.FOUNDING_LEAGUE] + sorted(set(ids))
 
 
 def _close_week(sunday: date, force: bool = False) -> dict:
-    """Freeze the final card for the week ending `sunday`: standings as
+    """Close every league's week ending `sunday`. Returns the founding
+    league's result (the shape the Monday backup job reads) with the other
+    leagues under "others". One league failing never blocks another."""
+    db = get_supabase()
+    if not db:
+        return {"closed": False, "reason": "db unavailable"}
+    week_start = (sunday - timedelta(days=6)).isoformat()
+    main: dict = {}
+    others: dict = {}
+    for gid in _leagues_with_week(db, week_start):
+        # A league that could not close (too few scored players) is not
+        # recomputed every 20 minutes all Monday: try again in three hours.
+        _ck = (gid, week_start)
+        if not force and _time.time() - _CLOSE_RETRY_AT.get(_ck, 0) < 3 * 3600:
+            continue
+        try:
+            res = _close_league_week(sunday, gid, force=force)
+            if not res.get("closed") and res.get("reason") != "already closed":
+                _CLOSE_RETRY_AT[_ck] = _time.time()
+        except Exception as exc:
+            log.exception("week close failed for league %s", gid)
+            res = {"closed": False, "reason": f"error: {type(exc).__name__}", "week_start": week_start}
+        if gid == lg.FOUNDING_LEAGUE:
+            main = res
+        else:
+            others[gid] = {k: v for k, v in res.items() if k != "final"}
+    main = main or {"closed": False, "reason": "no founding league card", "week_start": week_start}
+    if others:
+        main["others"] = others
+    return main
+
+
+def _close_league_week(sunday: date, league_id: int = 1, force: bool = False) -> dict:
+    """Freeze ONE league's final card for the week ending `sunday`: standings as
     of Sunday (full seven days), coffee loser/winner, closed_at.
     Idempotent — a closed week is never re-closed unless forced."""
     import scoreboard as scb
@@ -2069,12 +2131,17 @@ def _close_week(sunday: date, force: bool = False) -> dict:
         return {"closed": False, "reason": "db unavailable"}
     week_start = (sunday - timedelta(days=6)).isoformat()
     try:
-        ex = db.table("coffee_ledger").select("closed_at").eq("week_start", week_start).limit(1).execute()
+        ex = (db.table("coffee_ledger").select("closed_at").eq("week_start", week_start)
+                .eq("league_id", league_id).limit(1).execute())
         if ex.data and ex.data[0].get("closed_at") and not force:
             return {"closed": False, "reason": "already closed", "week_start": week_start}
     except Exception:
         pass
-    ids = scb.league_member_ids(db, week_start) or None   # that week's field; env whitelist as fallback
+    ids = scb.league_member_ids(db, week_start, tier=league_id)   # that week's field
+    if not ids:
+        if league_id != lg.FOUNDING_LEAGUE:
+            return {"closed": False, "reason": "no players", "week_start": week_start}
+        ids = None                                              # founding league: env whitelist as fallback
     built = scb.build(today=sunday, ids=ids, live=False)
     rows = built["rows"]
     scored = [r for r in rows if r.get("net") is not None and not r.get("on_hold")]
@@ -2086,13 +2153,13 @@ def _close_week(sunday: date, force: bool = False) -> dict:
                   for k, v in (r.get("_components") or {}).items()},
     } for r in rows]
     db.table("coffee_ledger").upsert({
-        "week_start": week_start,
+        "week_start": week_start, "league_id": league_id,
         "loser_user_id": loser["user_id"], "winner_user_id": winner["user_id"],
         "loser_score": loser["net"], "winner_score": winner["net"],
         "final_standings": final,
         "closed_at": datetime.now(timezone.utc).isoformat(),
-    }, on_conflict="week_start").execute()
-    log.info("week closed: %s loser=%s winner=%s", week_start, loser["name"], winner["name"])
+    }, on_conflict="week_start,league_id").execute()
+    log.info("week closed: league %s %s loser=%s winner=%s", league_id, week_start, loser["name"], winner["name"])
     return {"closed": True, "week_start": week_start, "loser": loser["name"], "winner": winner["name"], "final": final}
 
 
@@ -2133,7 +2200,9 @@ def get_final_card(request: Request, w: Optional[str] = None):
     if not db:
         return {"week_start": w, "standings": None}
     try:
-        q = db.table("coffee_ledger").select("week_start, final_standings, closed_at, loser_user_id, winner_user_id, settled_at")
+        _my_league = lg.league_of(db, me) or lg.FOUNDING_LEAGUE
+        q = (db.table("coffee_ledger").select("week_start, final_standings, closed_at, loser_user_id, winner_user_id, settled_at")
+               .eq("league_id", _my_league))
         q = q.eq("week_start", w) if w else q.order("week_start", desc=True)
         res = q.limit(1).execute()
     except Exception:
@@ -8249,6 +8318,23 @@ async def create_friend_invite(request: Request):
         raise HTTPException(status_code=500, detail=f"could not create invite: {e}")
 
 
+def _join_league_from_friendship(result, accepter_id: str) -> None:
+    """An invite is an invitation to the inviter's league (2026-12-10).
+    `result` is the friendship row an accept returned. Best-effort: a
+    league hiccup never fails the friend connection."""
+    try:
+        if not isinstance(result, dict) or result.get("self"):
+            return
+        a, b = result.get("user_id_a"), result.get("user_id_b")
+        inviter = result.get("referrer_id") or result.get("initiated_by")
+        if inviter == accepter_id or not inviter:
+            inviter = a if b == accepter_id else b if a == accepter_id else None
+        if inviter and inviter != accepter_id:
+            lg.join_inviters_league(get_supabase(), inviter, accepter_id)
+    except Exception:
+        log.exception("league join after invite failed for %s", accepter_id[:10])
+
+
 @app.post("/api/friends/accept")
 async def accept_friend_invite(request: Request):
     """Accept a friend code by pasting it. Body: { code }.
@@ -8269,6 +8355,7 @@ async def accept_friend_invite(request: Request):
         referrer_id = (result or {}).get("referrer_id") if isinstance(result, dict) else None
         if referrer_id:
             _credit_referral(referrer_id, user_id, months=1)
+        _join_league_from_friendship(result, user_id)
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8298,6 +8385,7 @@ async def accept_friend_referral(request: Request):
         raise HTTPException(status_code=400, detail="code is required")
     try:
         result = frd.accept_referral(code, user_id, _display_name_for(user_id))
+        _join_league_from_friendship(result, user_id)
         return {"ok": True, **(result if isinstance(result, dict) else {})}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8323,6 +8411,54 @@ def get_current_league(request: Request):
         return lg.get_current_league(user_id, today_et)
     except Exception:
         return {"league": None, "standings": [], "me_rank": None, "days_left": None, "member_count": 0}
+
+
+LEAGUE_INVITE_BASE = os.getenv("PUBLIC_APP_URL", "https://www.backnine.health").rstrip("/")
+
+
+@app.get("/api/leagues/invite")
+def get_league_invite(request: Request):
+    """Everything the organizer needs to bring people in (2026-12-10): the
+    league's name, a reusable link that joins the sender's league, and a
+    ready-made message to send with it."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    db = get_supabase()
+    gid = lg.ensure_league(db, user_id)
+    info = lg.group_info(db, gid)
+    ref = frd.get_or_create_referral(user_id, _display_name_for(user_id))
+    url = f"{LEAGUE_INVITE_BASE}/?ref={ref['code']}"
+    members = lg.group_member_ids(db, gid)
+    message = (
+        "I'm running a weekly health league on BackNine and want you in it. "
+        "It reads the Apple Watch or Oura ring you already wear and scores each of us "
+        "against our own usual, so it's fair whatever shape you're in. "
+        "Last place buys the coffee. Takes two minutes to join: " + url
+    )
+    return {
+        "league": {"id": gid, "name": info.get("name") or "Your League",
+                   "is_owner": info.get("owner_user_id") == user_id, "member_count": len(members)},
+        "code": ref["code"], "url": url, "message": message,
+        "start_url": f"{LEAGUE_INVITE_BASE}/start",
+    }
+
+
+@app.post("/api/leagues/name")
+async def rename_league(request: Request):
+    """The organizer names the league. Body: { name }."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    body = await request.json()
+    name = " ".join(str(body.get("name") or "").split())[:40]
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="name is too short")
+    db = get_supabase()
+    gid = lg.league_of(db, user_id)
+    info = lg.group_info(db, gid) if gid is not None else {}
+    if gid is None or info.get("owner_user_id") != user_id:
+        raise HTTPException(status_code=403, detail="only the organizer can rename the league")
+    db.table("league_groups").update({"name": name}).eq("id", gid).execute()
+    return {"ok": True, "name": name}
 
 
 @app.get("/api/leagues/pace")

@@ -24,7 +24,7 @@ THE SERVER DOES ALL THE ARITHMETIC. Every number you may use is in the standings
 You may not add, subtract, average or estimate anything yourself. If a number isn't in the row, you don't have it.
 
 STEP 1 — Read the standings the server keeps current (it rewrites this row every 20 minutes):
-  select as_of, standings, updated_at from league_live_standings where week_start = '<this Monday>';
+  select as_of, standings, updated_at from league_live_standings where week_start = '<this Monday>' and league_id = 1;
 If there is no row, or `updated_at` is more than 3 hours old, add the caveat line "Standings are from <time of updated_at, Pacific>." and use what is there. If there is no row at all, say so in one line and stop.
 
 Rank by `net`, highest first; players with `net` null or `on_hold` true go last without a medal (on hold: write "(medical hold)"). Ties share the place. Write net as "+4", "−2" or "E".

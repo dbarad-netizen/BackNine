@@ -16,6 +16,7 @@
 
 import { useEffect, useState } from "react";
 import StrokesMath, { fmtStrokes } from "@/components/StrokesMath";
+import { LeagueInviteSheet, ShareCardButton } from "@/components/LeagueShare";
 import { api, type LeagueResponse, type LeagueBreakdownItem, type LeagueCategory, type WeekPace, type FinalCard } from "@/lib/api";
 
 interface Props {
@@ -91,6 +92,8 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
   // week we show that week's frozen card on top, not the fresh empty one.
   const [finalCard, setFinalCard] = useState<FinalCard | null>(null);
   const [showFinal, setShowFinal] = useState(true);
+  // Invite sheet (2026-12-10): link + ready-made message, always one tap away.
+  const [showInvite, setShowInvite] = useState(false);
   useEffect(() => {
     let w = "";
     try { w = new URLSearchParams(window.location.search).get("w") || ""; } catch { /* noop */ }
@@ -176,8 +179,9 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
 
   return (
     <section className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+      {showInvite && <LeagueInviteSheet onClose={() => setShowInvite(false)} />}
       {finalCard?.standings && showFinal && (
-        <FinalCardPanel card={finalCard} onDismiss={() => setShowFinal(false)} />
+        <FinalCardPanel card={finalCard} leagueName={data?.league?.name ?? "BackNine League"} onDismiss={() => setShowFinal(false)} />
       )}
       {/* Header */}
       <div
@@ -191,7 +195,7 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
                 promotion mechanic was never built — see LeagueGlance.tsx. We
                 ignore league.tier_name and render the universal "Weekly
                 Leaderboard" header instead. */}
-            <p className="text-white font-bold text-sm leading-tight truncate">Weekly Leaderboard</p>
+            <p className="text-white font-bold text-sm leading-tight truncate">{league.name || "Weekly Leaderboard"}</p>
             <p className="text-white/60 text-[10px] uppercase tracking-widest">
               {member_count} {member_count === 1 ? "player" : "players"} · this week
             </p>
@@ -203,6 +207,12 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
               {days_left === 0 ? "Final day" : `${days_left}d left`}
             </span>
           )}
+          <button
+            onClick={() => setShowInvite(true)}
+            className="text-[10px] text-[#1B3829] bg-white rounded-full px-2.5 py-1 font-bold hover:bg-white/90"
+          >
+            Invite
+          </button>
           {onSeeMore && (
             <button
               onClick={onSeeMore}
@@ -283,13 +293,23 @@ export default function WeeklyLeague({ onInvite, onSeeMore }: Props) {
             : "Strokes gained — everyone plays against their own usual"}
           {" · tap a player for the math"}
         </p>
-        {onInvite && soloOrTiny && (
+        {soloOrTiny ? (
           <button
-            onClick={onInvite}
+            onClick={() => setShowInvite(true)}
             className="text-[11px] font-semibold text-[#1B3829] hover:underline shrink-0"
           >
             Invite →
           </button>
+        ) : (
+          <ShareCardButton
+            className="text-[11px] font-semibold text-[#1B3829] hover:underline shrink-0 disabled:opacity-50"
+            spec={{
+              leagueName: league.name || "BackNine League",
+              heading: "Standings",
+              weekLabel: weekLabel(league.week_start),
+              rows: standings.map(s => ({ name: s.name, net: s.net ?? null, on_hold: s.on_hold })),
+            }}
+          />
         )}
       </div>
 
@@ -447,7 +467,12 @@ function WeekPaceChart({ pace }: { pace: WeekPace }) {
 }
 
 /** Last week's frozen card — what the Monday text links to. */
-function FinalCardPanel({ card, onDismiss }: { card: FinalCard; onDismiss: () => void }) {
+function weekLabel(weekStart?: string | null): string {
+  const d = weekStart ? new Date(weekStart + "T12:00:00") : null;
+  return d && !isNaN(d.getTime()) ? `Week of ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "This week";
+}
+
+function FinalCardPanel({ card, leagueName, onDismiss }: { card: FinalCard; leagueName: string; onDismiss: () => void }) {
   const rows = card.standings ?? [];
   const monday = card.week_start ? new Date(card.week_start + "T12:00:00") : null;
   const label = monday ? `Week of ${monday.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "Last week";
@@ -459,7 +484,18 @@ function FinalCardPanel({ card, onDismiss }: { card: FinalCard; onDismiss: () =>
           <p className="text-[10px] uppercase tracking-widest text-gray-500 font-semibold">Final card · {label}</p>
           <p className="text-xs text-gray-600">Seven full days, closed Monday morning</p>
         </div>
-        <button onClick={onDismiss} className="text-[11px] font-semibold text-[#1B3829] hover:underline">This week →</button>
+        <div className="flex items-center gap-3">
+          <ShareCardButton
+            spec={{
+              leagueName,
+              heading: "Final card",
+              weekLabel: label,
+              rows: rows.map(r => ({ name: r.name, net: r.net, on_hold: r.on_hold })),
+              footnote: loser ? `Coffee's on ${(loser.name || "").split(" ")[0]}.` : undefined,
+            }}
+          />
+          <button onClick={onDismiss} className="text-[11px] font-semibold text-[#1B3829] hover:underline">This week →</button>
+        </div>
       </div>
       <div className="divide-y divide-gray-100 border-t border-gray-100 bg-white/60">
         {rows.map((r, i) => (

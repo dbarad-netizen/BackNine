@@ -3352,6 +3352,13 @@ export const api = {
     finalCard(w?: string): Promise<FinalCard> {
       return request(`/api/leagues/final${w ? `?w=${encodeURIComponent(w)}` : ""}`);
     },
+    /** The organizer's kit: league name, reusable join link, ready-made message. */
+    leagueInvite(): Promise<LeagueInvite> {
+      return request("/api/leagues/invite");
+    },
+    renameLeague(name: string): Promise<{ ok: boolean; name: string }> {
+      return request("/api/leagues/name", { method: "POST", body: JSON.stringify({ name }) });
+    },
     /** Week pace: snapshots so far, par, same-pace projection, what it takes. */
     pace(): Promise<WeekPace> {
       return request(`/api/leagues/pace?date=${localToday()}`);
@@ -3735,12 +3742,27 @@ export interface LeagueBreakdown {
   total: number;       // sums to your league score
 }
 
+export interface LeagueInvite {
+  league: { id: number; name: string; is_owner: boolean; member_count: number };
+  code: string;
+  /** Reusable link: whoever signs up through it joins the sender's league. */
+  url: string;
+  /** Ready-made message, link included. */
+  message: string;
+  /** "Start your own league" link for a different group. */
+  start_url: string;
+}
+
 export interface LeagueResponse {
   league: {
     tier:       number;
     tier_name:  string;   // Bronze / Silver / …
     week_start: string;
     week_end:   string;
+    /** League group (2026-12-10): each group of friends has its own card. */
+    id?:        number;
+    name?:      string;
+    is_owner?:  boolean;
   } | null;
   standings:    LeagueStanding[];
   me_rank:      number | null;

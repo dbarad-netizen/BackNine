@@ -38,6 +38,22 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   decides the League. Eight weeks, not four: a four-week usual let one bad
   month pay out for three weeks (backtested). `compute_par` remains in
   `leagues.py` for reference only.
+- **A league is a group, and a player is in exactly one** (`league_groups`,
+  `league_group_members`, since 2026-12-10). Before this there was a single
+  league: everyone who opened the app landed on David's card, which cannot
+  survive a second group of friends. League 1 is the founding league
+  ("David's League"). `leagues.tier` now carries the league group id;
+  `league_live_standings` and `coffee_ledger` have one row per week PER
+  LEAGUE (`league_id`). The roster's source of truth is
+  `league_group_members`; weekly `league_members` rows are synced from it
+  (`lg.sync_week_roster`). A new player joins the league of whoever invited
+  them (`lg.ensure_league`, `lg.join_inviters_league`); with no inviter they
+  start their own and become its organizer. An invite link (`/?ref=CODE`) is
+  an invitation to the sender's league, not only a friend connection. The
+  20-minute loop writes standings for leagues of two or more; solo leagues
+  are computed when their owner opens the app. Only the founding league has
+  a weekly text and a push — every other league's "text" is the Share card
+  image (`LeagueShare.tsx`), which shows first names and nets only.
 - **The doctor layer is the receipt, not the hook.** Oura ships lab upload
   and clinicians now. Don't invest in it as a differentiator.
 - **Cross-device is the moat.** Oura, Apple Watch, phone-only, (WHOOP via
@@ -204,7 +220,8 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   `docs/scheduled-texts/` and David pastes them in. They do no arithmetic: the
   20-minute loop writes finished standings to `league_live_standings`
   (`_write_live_standings`) and the Monday close freezes
-  `coffee_ledger.final_standings`; the prompts read those rows. They carry
+  `coffee_ledger.final_standings`; the prompts read those rows. Every query
+  in them is pinned to `league_id = 1`. They carry
   the roster (David, Chris, Josh, Jenna as of 2026-11-09) — update them when
   a player joins/leaves or the standings row changes shape.
   Each prompt opens with THE CLOCK: the date comes from
