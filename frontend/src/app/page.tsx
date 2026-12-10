@@ -69,17 +69,18 @@ export default function LandingPage() {
       {/* ── Hero ── */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-20 text-center">
         <p className="inline-block text-[11px] font-semibold uppercase tracking-widest text-green-400 bg-green-950/60 border border-green-800 rounded-full px-3 py-1 mb-6">
-          Healthspan coach for men 50+
+          A weekly league, scored by your watch
         </p>
         <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-tight">
-          Your doctor gets a report,
+          You, your watch,
           <br />
-          <span className="text-green-400">not a black box.</span>
+          <span className="text-green-400">and three friends.</span>
         </h1>
         <p className="mt-6 text-lg sm:text-xl text-zinc-300 max-w-2xl mx-auto leading-relaxed">
-          BackNine reads the Apple Watch or Oura ring you already own — plus your
-          labs, meds, and blood pressure — shows its math, and tells you what
-          today is buying you in quality years.
+          BackNine turns the Apple Watch or Oura ring you already own into a
+          weekly league with your friends or family. Everyone plays against
+          their own usual — steps, activity, sleep and bedtime — so any age and
+          any fitness level compete on the same card. Last place buys the coffee.
         </p>
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link
@@ -107,39 +108,8 @@ export default function LandingPage() {
         </p>
       </section>
 
-      {/* ── Doctor Layer — the differentiator ── */}
-      <section className="border-t border-zinc-800/60 bg-[#0f1a15]" id="how-it-works">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-green-400 mb-2">
-            The doctor layer
-          </p>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-            Show up prepared to every visit.
-          </h2>
-          <p className="mt-4 text-lg text-zinc-300 max-w-2xl leading-relaxed">
-            Blood pressure history. Labs with reference ranges. Current meds.
-            Recent symptoms. A one-page PDF you can email your doctor or bring
-            to your next appointment — the summary they actually want to see.
-          </p>
-
-          <ul className="mt-8 grid sm:grid-cols-3 gap-4">
-            {[
-              { emoji: "📄", title: "Doctor Report",  body: "One-page PDF summarizing your BP, sleep, weight, and lab trends. Print it, email it, share a private link." },
-              { emoji: "🩺", title: "Visit Prep Mode", body: "Two weeks before your appointment, we help you draft the questions worth asking based on what your data shows." },
-              { emoji: "🚨", title: "Clinical Flags",  body: "Sustained blood pressure over 140/90? We surface it here and in the report. No opinions — the numbers, sourced." },
-            ].map(f => (
-              <li key={f.title} className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
-                <p className="text-2xl mb-2">{f.emoji}</p>
-                <p className="font-semibold text-white">{f.title}</p>
-                <p className="mt-1 text-sm text-zinc-400 leading-relaxed">{f.body}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* ── Foursome ── */}
-      <section className="border-t border-zinc-800/60 bg-gradient-to-b from-[#0f1a15] to-[#0a1310]">
+      {/* ── Foursome — the hook, first after the hero (2026-12-10: open to anyone with a wearable and a group) ── */}
+      <section className="border-t border-zinc-800/60 bg-gradient-to-b from-[#0f1a15] to-[#0a1310]" id="how-it-works">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
           <p className="text-[11px] font-semibold uppercase tracking-widest text-green-400 mb-2">
             Longevity is a team sport
@@ -148,8 +118,8 @@ export default function LandingPage() {
             Bring your foursome.
           </h2>
           <p className="mt-4 text-lg text-zinc-300 max-w-2xl leading-relaxed">
-            Invite your spouse, workout partners, or the guys you tee off with
-            Saturday. A weekly league, a Monday-morning final card, and a coffee tab
+            Invite your spouse, your kids, your workout partners, or the group
+            chat that already trash-talks. A weekly league, a Monday-morning final card, and a coffee tab
             for whoever finishes last. People quit alone. Nobody quits the
             week the coffee&rsquo;s on them.
           </p>
@@ -185,6 +155,37 @@ export default function LandingPage() {
               Scored on sleep, movement and consistency against your own usual — not on which gadget you own, or who was fitter to begin with. Fewest strokes gained buys the coffee.
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* ── Doctor Layer — the receipt, not the hook (moved below the League 2026-12-10) ── */}
+      <section className="border-t border-zinc-800/60 bg-[#0f1a15]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-green-400 mb-2">
+            The doctor layer
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Show up prepared to every visit.
+          </h2>
+          <p className="mt-4 text-lg text-zinc-300 max-w-2xl leading-relaxed">
+            Blood pressure history. Labs with reference ranges. Current meds.
+            Recent symptoms. A one-page PDF you can email your doctor or bring
+            to your next appointment — the summary they actually want to see.
+          </p>
+
+          <ul className="mt-8 grid sm:grid-cols-3 gap-4">
+            {[
+              { emoji: "📄", title: "Doctor Report",  body: "One-page PDF summarizing your BP, sleep, weight, and lab trends. Print it, email it, share a private link." },
+              { emoji: "🩺", title: "Visit Prep Mode", body: "Two weeks before your appointment, we help you draft the questions worth asking based on what your data shows." },
+              { emoji: "🚨", title: "Clinical Flags",  body: "Sustained blood pressure over 140/90? We surface it here and in the report. No opinions — the numbers, sourced." },
+            ].map(f => (
+              <li key={f.title} className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+                <p className="text-2xl mb-2">{f.emoji}</p>
+                <p className="font-semibold text-white">{f.title}</p>
+                <p className="mt-1 text-sm text-zinc-400 leading-relaxed">{f.body}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -271,7 +272,7 @@ export default function LandingPage() {
                   ["Shows what moved the score",                "Yes",       "No"],
                   ["Doctor-facing one-page report",             "Yes",       "No"],
                   ["Community — friends, leaderboards, groups", "Yes",       "No"],
-                  ["Age-relative norms (50+)",                  "Yes",       "General population"],
+                  ["Scores relative to your age",               "Yes",       "General population"],
                   ["Meds + supplement adherence",               "Yes",       "No"],
                   ["Price",                                     "Free in beta", "Free · Pro $14.99/mo"],
                 ].map(([label, a, b]) => (

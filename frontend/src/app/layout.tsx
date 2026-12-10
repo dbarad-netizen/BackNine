@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "BackNine Health",
-  description: "Your personal health intelligence dashboard",
+  description: "A weekly health league for you and your group, scored by the watch you already wear.",
   applicationName: "BackNine",
   appleWebApp: {
     capable: true,

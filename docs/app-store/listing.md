@@ -38,7 +38,7 @@ one promise none of them make — the horizon. Alternatives:
 
 ```
 Works with the Apple Watch you already own. Your Biological Age, your QYL Index
-(quality years left), and a Sunday scoreboard with your friends. Free in beta.
+(quality years left), and a weekly league with friends or family. Free in beta.
 ```
 
 Length: 166 chars. Rotate when something ships; this is the only field that
@@ -57,7 +57,7 @@ Recovery apps tell you about today. BackNine tells you what today is buying you.
 
 Built by a 58-year-old for his own foursome, BackNine reads the Apple Watch or
 Oura ring you already own — plus your labs and blood pressure — and turns them
-into three numbers that matter on the back nine of life.
+into three numbers that matter at any age.
 
 KNOW WHAT TODAY IS BUYING YOU
 Your Health Span Score grades the week from sensors only — sleep, movement,
@@ -85,9 +85,9 @@ history. Bring it to the visit instead of your phone. Upload a lab PDF and it
 reads the values in.
 
 YOUR FOURSOME, KEEPING SCORE
-Invite your friends. A weekly leaderboard ranked on behavior — not on who owns
-the fanciest gadget — and a Sunday scoreboard that tells the group who's
-buying coffee. The men who keep going are the ones with someone watching.
+Invite your friends or family. A weekly league where everyone plays against
+their own usual — so any age and any fitness level share one card — and a
+Monday final card that tells the group who's buying coffee. The people who keep going are the ones with someone watching.
 
 WORKS WITH WHAT YOU OWN
 Apple Watch connects in one tap. Oura ring, Withings blood pressure, and lab
@@ -265,4 +265,4 @@ Settings. We read every note.
 
 ---
 
-## LAST REVIEWED: 2026-07-23 (David + Claude, initial draft)
+## LAST REVIEWED: 2026-12-10 (audience widened from men 50+ to anyone with a wearable and a group; league copy matches strokes scoring and the Monday card)

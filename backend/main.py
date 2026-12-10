@@ -7285,14 +7285,14 @@ def _briefing_wins(today_str: str, rm: dict, slm: dict, am: dict, smm: dict, yes
         return cur, better + 1, len(vals)
     cur, rank, n = _rank(slm, "score", today_str, 30)
     if cur and rank == 1:
-        wins.append((100, f"Sleep score {cur} — his best in the last {n} nights."))
+        wins.append((100, f"Sleep score {cur} — their best in the last {n} nights."))
     elif cur and rank and rank <= 3 and cur >= 85:
         wins.append((80, f"Sleep score {cur} — top three of the last {n} nights."))
     elif cur and cur >= 85:
         wins.append((55, f"Sleep score {cur} — a strong night."))
     cur, rank, n = _rank(rm, "score", today_str, 30)
     if cur and rank == 1:
-        wins.append((90, f"Readiness {cur} — his best in the last {n} days."))
+        wins.append((90, f"Readiness {cur} — their best in the last {n} days."))
     elif cur and cur >= 85:
         wins.append((50, f"Readiness {cur} — solidly in the green."))
     cur, rank, n = _rank(smm, "hrv", today_str, 30)
@@ -7311,7 +7311,7 @@ def _briefing_wins(today_str: str, rm: dict, slm: dict, am: dict, smm: dict, yes
             wins.append((45, f"A full night: {round(tot/3600, 1)} hours."))
     cur, rank, n = _rank(am, "steps", yest, 14)
     if cur and rank == 1:
-        wins.append((70, f"Yesterday's {round(cur, -2):,} steps was his biggest day in two weeks."))
+        wins.append((70, f"Yesterday's {round(cur, -2):,} steps was their biggest day in two weeks."))
     elif cur and cur >= 10000:
         wins.append((40, f"Yesterday cleared ten thousand steps ({round(cur, -2):,})."))
     act_days = sum(1 for d in sorted(am.keys(), reverse=True)[1:8] if ((am.get(d) or {}).get("active_cal") or 0) >= 300)

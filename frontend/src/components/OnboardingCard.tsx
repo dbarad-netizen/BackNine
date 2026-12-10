@@ -147,7 +147,7 @@ export default function OnboardingCard({ onFocusDailyCheckin }: Props) {
           n={1}
           done={steps.foursome_invited}
           title="Bring your foursome"
-          hint="Invite your spouse, workout partners, or the guys you tee off with. Longevity is a team sport — and friends halve churn."
+          hint="Invite your spouse, your kids, your workout partners, or the group chat that already trash-talks. Health is a team sport."
           ctaLabel="Invite people"
           onCta={handleInviteFoursome}
         />

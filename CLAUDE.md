@@ -3,8 +3,13 @@
 Read this before touching anything. It is the distilled cost of two months of
 mistakes. Every rule here was paid for with a wrong number on someone's phone.
 
-BackNine is a healthspan app for men 50+ built by David B. (58) for his own
-foursome. Frontend: Next.js on Vercel (`frontend/`, www.backnine.health),
+BackNine is a weekly health league for anyone with a wearable and a small
+group to play with — friends or family (audience widened 2026-12-10; it began
+as "a healthspan app for men 50+", and two of the four most consistent players
+turned out to be David's nephew and niece). Golf is the voice, not the market:
+nobody joined because of golf. Never write copy, prompts or Coach Al rules
+that assume the player is a man or over 50; age and sex come from the profile.
+Built by David B. (58) for his own foursome. Frontend: Next.js on Vercel (`frontend/`, www.backnine.health),
 wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
 (`backend/`, backnine-hu60.onrender.com). Database: Supabase Postgres
 (project `xazmwpozsmbrqoulizyn`). Coach Al = Claude via the Anthropic API.
@@ -230,3 +235,7 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   place, the joke lands on the number. The 2026-11-03 Tuesday text
   ("5.95 hours", "130-minute bedtime spread") is the counter-example.
 - Copy on the site promises only what has a face in the app.
+- The door is open to anyone, but the pitch stays specific: "a weekly league
+  for you and your group, scored by your watch". The landing page leads with
+  the League; the doctor layer sits below it. Texts carry a PRONOUNS line
+  (Jenna is "she"; unknown players are named or "they").
