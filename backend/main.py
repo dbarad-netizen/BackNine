@@ -1793,6 +1793,14 @@ async def _oura_refresh_all_users() -> dict:
         pass
     now_ts = datetime.now(timezone.utc).timestamp()
     report: dict[str, str] = {}
+    # Everyone on a league card of two or more — the only people the alarm is for.
+    try:
+        _card_players: Optional[set] = set()
+        for _g in lg.active_group_ids(db):
+            _card_players.update(lg.group_member_ids(db, _g))
+    except Exception:
+        log.exception("oura refresh: could not load league players — alarm falls back to all active users")
+        _card_players = None
     stale: list[str] = []
     for uid, row in sorted(conns.items()):
         key = uid[:12]
@@ -1850,10 +1858,18 @@ async def _oura_refresh_all_users() -> dict:
         # whose refresh errored or left the cache >6h old. Rings in a
         # drawer (Oura returns nothing) and long-dead connections must
         # not keep the cron red forever.
+        # AND only for players on a league card of two or more (2026-12-14):
+        # the server's own refreshes count as "a cache write", so an account
+        # nobody had opened since June stayed "active" until its Oura
+        # authorization lapsed, then emailed David every hour. Stale data
+        # matters when it is on a card someone reads.
         try:
             last = oc.last_fetched_at(uid)
             active = bool(last) and (datetime.now(timezone.utc) -
                 datetime.fromisoformat(str(last).replace("Z", "+00:00"))).days <= 30
+            if active and _card_players is not None and uid not in _card_players:
+                active = False
+                report[key + " note"] = "not on a league card — no alarm"
             failed = report[key].startswith(("error", "auth", "no token"))
             if active and (failed or not oc.is_fresh(uid, max_age_hours=6.0)):
                 stale.append(f"{key}: {report[key]}")

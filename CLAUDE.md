@@ -165,6 +165,12 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   (`_snapshot_healthspan_all`), HealthKit *background delivery* on iOS
   (`BackgroundHealthSync.swift`). GitHub Actions cron is best-effort (it
   dropped ~85% of runs) — use it only as an alarm that goes red.
+- **The stale-Oura alarm is for players on a league card** (2026-12-14). The
+  hourly GitHub run goes red when an active user's cache is over six hours
+  old. "Active" used to mean any cache write in 30 days, and the server's own
+  refreshes are cache writes, so an account unopened since June stayed
+  "active" until its Oura authorization lapsed and then emailed David hourly.
+  Now it also requires membership of a league of two or more.
 - **Oura's document endpoints treat `end_date` as exclusive** and Render runs
   on UTC, so `end_date` must be tomorrow or today's sleep session only arrives
   at 5pm Pacific. Daily endpoints are inclusive. (`oura.py`)
