@@ -250,7 +250,7 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   (`_write_live_standings`) and the Monday close freezes
   `coffee_ledger.final_standings`; the prompts read those rows. Every query
   in them is pinned to `league_id = 1`. They carry
-  the roster (David, Chris, Josh, Jenna as of 2026-11-09) — update them when
+  the roster (David, Chris, Josh, Jenna, Cyndi as of 2026-12-25) — update them when
   a player joins/leaves or the standings row changes shape.
   Each prompt opens with THE CLOCK: the date comes from
   `now() at time zone 'America/Los_Angeles'`, never the UTC server date —
@@ -263,8 +263,15 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
 - Chris — `11ed8938-…` (Apple Watch; profile name "Gantler", always write
   Chris). His old Oura account `oura_267b…` is dead — don't friend it.
 - Josh — `oura_2d14…` (Oura).
-- Jenna — `oura_9fda…` (Oura; David's niece, joined 2026-11-08; profile
-  name "Jenna B"). Demo accounts for App Review: Sam Demo
+- Jenna — `oura_9fda…` (Oura; David's niece, Josh's sister, joined
+  2026-11-08; profile name "Jenna B").
+- Cyndi — `oura_cb-210f…` (Oura; David's sister-in-law, mother of Josh and
+  Jenna, joined 2026-12-25; "she"). Her Apple sign-in resolves to this
+  account; the UUID account `78ed8dd5-…` ("CyndiB") is the empty duplicate
+  from the sign-up bug — don't friend it or put it on a card.
+- Gio — `32dd8c69-…` (joined 2026-12-14, in David's League, no wearable
+  connected yet; pronoun not given — write "Gio" or "they").
+- Demo accounts for App Review: Sam Demo
   (`26082f46-…`) and Pat Demo (`a0000000-…de01`), rolled forward daily.
 - Name David as "David B." on anything public. Never his full surname.
 
@@ -283,4 +290,4 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
 - The door is open to anyone, but the pitch stays specific: "a weekly league
   for you and your group, scored by your watch". The landing page leads with
   the League; the doctor layer sits below it. Texts carry a PRONOUNS line
-  (Jenna is "she"; unknown players are named or "they").
+  (Jenna and Cyndi are "she"; unknown players are named or "they").
