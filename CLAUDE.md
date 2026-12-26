@@ -194,6 +194,18 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   async code go through `asyncio.to_thread`. Every API response carries
   `Server-Timing: app;dur=…`; requests over 2 s log as `slow request`.
   The client paints from cache first (dashboard 24 h, briefing today).
+- **One person, one account** (2026-12-25: Cyndi signed in with Apple,
+  tapped "Connect Oura" and came back as a second account — her name on
+  one, her data on the other). Every in-app Oura button goes through
+  `api.connectOura()`, which gets a one-time ticket
+  (`/api/auth/oura-link-ticket`) so `/auth/oura` links the ring to the
+  signed-in account. Never link to `/auth/oura` directly, never trust a bare
+  `link_user_id` (a player's id is visible to every friend; it once let
+  anyone attach a ring to that account and be signed in as them), and never
+  treat the session cookie as intent to link (shared computers). If the ring
+  already belongs to another account and the signed-in one has no data, the
+  callback folds the empty account into the ring's
+  (`_merge_empty_account_into`: identities, name, leagues, friendships).
 - Mixed user id types: Oura users are `oura_…` text ids, Supabase-auth users
   are UUIDs. `profiles.id` is a UUID FK to auth.users; `user_profiles.user_id`
   is text.

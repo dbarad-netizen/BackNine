@@ -83,6 +83,7 @@ export default function TodaysTagsCard() {
             </p>
             <a
               href={`${apiBase}/auth/oura`}
+              onClick={e => { e.preventDefault(); void api.connectOura(); }}
               className="inline-block text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-[#1B3829] hover:bg-[#2D6A4F] text-white transition-colors"
             >
               Reconnect Oura

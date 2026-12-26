@@ -3162,7 +3162,10 @@ function ErrorState({ error }: { error: string }) {
         <div className="flex flex-col gap-2 items-center">
           <a
             href={btnHref}
-            onClick={() => {
+            onClick={e => {
+              // Reconnect Oura goes through the ticketed flow so the ring stays
+              // on THIS account (2026-12-25) — never a bare link to /auth/oura.
+              if (isOuraApi) { e.preventDefault(); void api.connectOura(); return; }
               // On the auth path, clear the stale token BEFORE letting the browser
               // navigate. Otherwise the homepage sees bn_token still in localStorage,
               // auto-redirects to /dashboard, which 401s again — infinite loop.

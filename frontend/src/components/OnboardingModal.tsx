@@ -70,7 +70,7 @@ export default function OnboardingModal({ onDone }: Props) {
     await saveProfile();
     markOnboardedLocally();
     try { await api.completeOnboarding(); } catch { /* ignore */ }
-    window.location.href = `${BACKEND}/auth/oura`;
+    await api.connectOura();
   };
 
   const handleGenerateInvite = async () => {

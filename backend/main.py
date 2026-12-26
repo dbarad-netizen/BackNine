@@ -833,22 +833,125 @@ def health():
 
 # ── Oura OAuth ────────────────────────────────────────────────────────────────
 
+# ── Connecting Oura to the account you are already signed in to ─────────────
+# 2026-12-25: Cyndi signed in with Apple, tapped "Connect Oura", and came back
+# as a SECOND account — her name on one, her data on the other. Most "Connect
+# Oura" buttons went to /auth/oura with nothing saying who was asking, so the
+# callback minted a fresh oura_<id> identity. The one button that did say
+# passed a bare ?link_user_id=<uuid>, which anyone who knew a player's id (it
+# is in every friend's API responses) could have used to attach their own ring
+# to that player's account and be signed in as them.
+#
+# Now the signed-in client asks for a one-time ticket over its normal
+# authenticated API, and /auth/oura only links to the user a ticket proves.
+# A bare link_user_id is honoured only when it matches.
+
+_oura_link_tickets: dict = {}   # ticket → {"user_id", "ts"}; single use, 5 minutes
+
+
+@app.post("/api/auth/oura-link-ticket")
+def oura_link_ticket(request: Request):
+    """One-time ticket that lets /auth/oura link the ring to THIS account."""
+    session = _require_session(request)
+    now = datetime.now(timezone.utc).timestamp()
+    for k in [k for k, v in _oura_link_tickets.items() if now - v.get("ts", 0) > 300]:
+        _oura_link_tickets.pop(k, None)
+    ticket = secrets.token_urlsafe(24)
+    _oura_link_tickets[ticket] = {"user_id": session["user_id"], "ts": now}
+    return {"ticket": ticket}
+
+
+def _signed_in_user_for_link(request: Request, ticket: Optional[str]) -> Optional[str]:
+    """Who is asking to connect a ring, as proven by a one-time ticket."""
+    if ticket:
+        t = _oura_link_tickets.pop(ticket, None)
+        if t and datetime.now(timezone.utc).timestamp() - t.get("ts", 0) <= 300:
+            return t.get("user_id")
+    # Deliberately NOT the session cookie: a cookie says who used this browser
+    # last, not that they asked to link. On a shared computer a second person
+    # tapping "Sign in with Oura" would have had their ring attached to the
+    # first person's account.
+    return None
+
+
 @app.get("/auth/oura")
-def oura_auth_start(response: Response, link_user_id: str = None):
+def oura_auth_start(request: Request, response: Response, link_user_id: str = None, ticket: str = None):
     """
     Redirect the user to Oura's OAuth authorization page.
-    If link_user_id is provided (Supabase UUID), the resulting Oura tokens
-    will be stored under that user_id instead of generating a new oura_xxx id.
+    When the request carries a one-time ticket from a signed-in client, the
+    ring is linked to that account instead of minting a new
+    oura_xxx identity. `link_user_id` alone proves nothing and is ignored
+    unless it matches the proven user.
     """
     if not OURA_CLIENT_ID:
         raise HTTPException(status_code=500, detail="OURA_CLIENT_ID not configured")
+    proven = _signed_in_user_for_link(request, ticket)
+    if link_user_id and link_user_id != proven:
+        log.warning("oura connect: unproven link_user_id ignored (%s)", str(link_user_id)[:10])
     state = secrets.token_urlsafe(24)
     _oauth_states[state] = {
         "ts":             datetime.now(timezone.utc).timestamp(),
-        "link_user_id":   link_user_id,   # None for fresh Oura-only logins
+        "link_user_id":   proven,         # None for fresh Oura-only logins
     }
     url = build_auth_url(OURA_CLIENT_ID, OURA_REDIRECT_URI, state)
     return RedirectResponse(url)
+
+
+def _account_has_history(db, user_id: str) -> bool:
+    """Does this account hold wearable data of its own?"""
+    for table in ("apple_health_daily", "oura_daily_cache", "device_readings"):
+        try:
+            if db.table(table).select("user_id").eq("user_id", user_id).limit(1).execute().data:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _merge_empty_account_into(db, empty_id: str, keep_id: str) -> None:
+    """Fold a just-created, data-less account into the account that already
+    owns this ring: its sign-in identities, name, league memberships and
+    friendships. Every step is best-effort and logged; nothing is deleted
+    except a league-of-one the app made automatically."""
+    log.warning("account merge: %s → %s (ring already belonged to the second)", empty_id[:12], keep_id[:12])
+    try:   # future Apple / Google / email sign-ins land on the kept account
+        db.table("linked_identities").update({"user_id": keep_id}).eq("user_id", empty_id).execute()
+    except Exception:
+        log.exception("account merge: identities")
+    try:   # the name she typed, if the kept account has none
+        src = db.table("user_profiles").select("name").eq("user_id", empty_id).limit(1).execute().data
+        dst = db.table("user_profiles").select("name").eq("user_id", keep_id).limit(1).execute().data
+        nm = ((src or [{}])[0].get("name") or "").strip()
+        if nm and not ((dst or [{}])[0].get("name") or "").strip():
+            db.table("user_profiles").upsert({"user_id": keep_id, "name": nm}, on_conflict="user_id").execute()
+    except Exception:
+        log.exception("account merge: name")
+    try:   # leagues: bring real memberships across, drop the automatic league of one
+        for g in lg.leagues_of(db, empty_id):
+            info = lg.group_info(db, g)
+            solo_auto = bool(info.get("auto_created")) and lg.group_member_ids(db, g) == [empty_id]
+            lg.leave_group(db, empty_id, g)
+            if solo_auto:
+                db.table("league_groups").delete().eq("id", g).execute()
+            else:
+                lg.add_member(db, keep_id, g)
+                if info.get("owner_user_id") == empty_id:
+                    db.table("league_groups").update({"owner_user_id": keep_id}).eq("id", g).execute()
+    except Exception:
+        log.exception("account merge: leagues")
+    try:   # friendships: re-make each one for the kept account, then retire the old row
+        rows = (db.table("friendships").select("*").eq("user_id_a", empty_id).is_("deleted_at", "null").execute().data or []) + \
+               (db.table("friendships").select("*").eq("user_id_b", empty_id).is_("deleted_at", "null").execute().data or [])
+        keep_name = _display_name_for(keep_id)
+        for r in rows:
+            other = r["user_id_b"] if r["user_id_a"] == empty_id else r["user_id_a"]
+            other_name = r.get("user_b_name") if r["user_id_a"] == empty_id else r.get("user_a_name")
+            if other != keep_id:
+                frd._create_friendship(db, other, other_name or "Friend", keep_id, keep_name)
+            db.table("friendships").update({"deleted_at": datetime.now(timezone.utc).isoformat()}) \
+              .eq("user_id_a", r["user_id_a"]).eq("user_id_b", r["user_id_b"]).execute()
+    except Exception:
+        log.exception("account merge: friendships")
 
 
 def _resolve_oura_user(oura_pid: str) -> Optional[str]:
@@ -917,8 +1020,21 @@ async def oura_auth_callback(
         except Exception:
             oura_pid = None
 
-        if link_user_id:
-            # User is connecting Oura from a Supabase account — use the Supabase UUID
+        mapped = _resolve_oura_user(oura_pid) if oura_pid else None
+        if link_user_id and mapped and mapped != link_user_id:
+            # This ring already belongs to another BackNine account (2026-12-25).
+            # A signed-in account with no data of its own is the newcomer who
+            # signed up twice: fold it into the ring's account and continue as
+            # that. An account WITH its own history keeps its identity and the
+            # ring moves to it (the old link behaviour).
+            _db = get_supabase()
+            if _db and not _account_has_history(_db, link_user_id):
+                await asyncio.to_thread(_merge_empty_account_into, _db, link_user_id, mapped)
+                user_id = mapped
+            else:
+                user_id = link_user_id
+        elif link_user_id:
+            # Connecting Oura from a signed-in account — the ring joins that account.
             user_id = link_user_id
         elif oura_pid:
             # Direct Oura sign-in. Identity is deterministic — oura_<pid> — and
@@ -926,7 +1042,7 @@ async def oura_auth_callback(
             # If this account is already mapped to a canonical id (e.g. a later
             # Supabase link) in oura_connections, reuse it so all data stays under
             # one identity.
-            user_id = _resolve_oura_user(oura_pid) or f"oura_{oura_pid}"
+            user_id = mapped or f"oura_{oura_pid}"
         else:
             # personal_info failed (after retries) and this isn't a Supabase link.
             # Do NOT mint a random hash-of-token fallback id — that gave the user a

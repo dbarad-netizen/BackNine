@@ -61,12 +61,7 @@ function ConnectContent() {
       .catch(() => { /* leave null — user can tap Check sync */ });
   }, [authChecked]);
 
-  const handleConnectOura = () => {
-    const url = userId
-      ? `${BACKEND}/auth/oura?link_user_id=${encodeURIComponent(userId)}`
-      : `${BACKEND}/auth/oura`;
-    window.location.href = url;
-  };
+  const handleConnectOura = () => { void api.connectOura(); };
 
   const handleAppleHealth = async () => {
     setShowApple(true);

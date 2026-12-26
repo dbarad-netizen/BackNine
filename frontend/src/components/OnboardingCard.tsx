@@ -28,7 +28,6 @@ interface Props {
   onFocusDailyCheckin?: () => void;
 }
 
-const OURA_CONNECT_PATH = "/auth/oura";  // existing OAuth start endpoint
 
 export default function OnboardingCard({ onFocusDailyCheckin }: Props) {
   const [status, setStatus]   = useState<OnboardingStatus | null>(null);
@@ -68,8 +67,7 @@ export default function OnboardingCard({ onFocusDailyCheckin }: Props) {
     // Kick off Oura OAuth. The backend sets the correct redirect back
     // to the dashboard, which will re-fetch onboarding status and mark
     // this step done.
-    const base = process.env.NEXT_PUBLIC_API_URL || "";
-    window.location.href = `${base}${OURA_CONNECT_PATH}`;
+    void api.connectOura();
   };
 
   const handleInviteFoursome = () => {

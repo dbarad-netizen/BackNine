@@ -2279,10 +2279,21 @@ export const api = {
       await request("/auth/logout", { method: "POST" });
     } catch { /* silent */ }
   },
-  connectOura(userId?: string): void {
-    const url = userId
-      ? `https://backnine-hu60.onrender.com/auth/oura?link_user_id=${encodeURIComponent(userId)}`
-      : "https://backnine-hu60.onrender.com/auth/oura";
+  /**
+   * Connect (or reconnect) an Oura ring to the account that is signed in.
+   * 2026-12-25: every "Connect Oura" button used to go to /auth/oura with
+   * nothing saying who was asking, so someone who had signed in with Apple
+   * came back as a second, separate account. We now ask the backend for a
+   * one-time ticket first; with no session (the sign-in page) it falls back
+   * to a plain Oura sign-in. ALWAYS use this — never link to /auth/oura.
+   */
+  async connectOura(): Promise<void> {
+    const base = "https://backnine-hu60.onrender.com/auth/oura";
+    let url = base;
+    try {
+      const r = await request<{ ticket: string }>("/api/auth/oura-link-ticket", { method: "POST" });
+      if (r?.ticket) url = `${base}?ticket=${encodeURIComponent(r.ticket)}`;
+    } catch { /* not signed in — plain Oura sign-in */ }
     window.location.href = url;
   },
 
