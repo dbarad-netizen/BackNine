@@ -693,8 +693,17 @@ async def _ensure_valid_token(session: dict) -> Tuple[Optional[str], Optional[di
                     return session["access_token"], session
                 expires_at = c_exp  # central also expired — fall through to refresh
 
-        # Token is expired or about to expire — refresh
-        rt = session.get("refresh_token")
+        # Token is expired or about to expire — refresh.
+        # ONLY EVER PRESENT THE CENTRAL STORE'S REFRESH TOKEN (2026-12-28).
+        # A device's session carries a copy of whatever tokens existed when it
+        # signed in. After David signed in again through Oura, his other
+        # device still held the previous pair; minutes later the brand-new
+        # tokens in the central store were dead (access 401, refresh 400) with
+        # no refresh of ours on record. Presenting a superseded refresh token
+        # is the one thing here that can make Oura cancel the whole
+        # authorization, so a session's own copy is used only when the
+        # central store has no row for this user at all.
+        rt = (central or {}).get("refresh_token") or (None if central else session.get("refresh_token"))
         if not rt:
             raise HTTPException(status_code=401, detail="Please reconnect Oura — session expired")
         # Catch the case where Oura's OAuth endpoint returns 400 (refresh
@@ -711,8 +720,8 @@ async def _ensure_valid_token(session: dict) -> Tuple[Optional[str], Optional[di
                 # the frontend shows a "backend waking up" message, not
                 # "reconnect Oura" (which would be misleading).
                 raise HTTPException(status_code=502, detail=f"Oura token refresh failed: {e}")
-            # Our refresh token was consumed elsewhere — one retry with
-            # the central store's copy before giving up.
+            # Another worker may have refreshed in the meantime — one retry
+            # with the central store's CURRENT copy, never an older one.
             central = _central_tokens()
             c_rt = (central or {}).get("refresh_token")
             if c_rt and c_rt != rt:
@@ -2669,48 +2678,56 @@ def _ah_last_synced_at(user_id: str) -> Optional[str]:
 
 
 async def _force_refresh_oura_token(user_id: str, session: dict) -> Optional[str]:
-    """Refresh with the central store's refresh token (falling back to the
-    session's), persist to both token tables, return the new access token
-    or None. Used when Oura rejects an access token that our expires_at
-    still considers valid."""
+    """Oura rejected an access token our expires_at still considers valid.
+
+    First: is this simply a device holding yesterday's tokens? If the central
+    store has a DIFFERENT access token, return that one — no refresh at all.
+    Otherwise refresh with the central store's refresh token and persist.
+    A session's own refresh token is presented only when the central store
+    has no row for this user (2026-12-28 — see _ensure_valid_token)."""
     db = get_supabase()
-    rts = []
+    central: Optional[dict] = None
     try:
         for table in ("oura_connections", "wearable_connections"):
-            q = db.table(table).select("refresh_token").eq("user_id", user_id)
+            q = db.table(table).select("access_token, refresh_token, expires_at").eq("user_id", user_id)
             if table == "wearable_connections":
                 q = q.eq("provider", "oura")
             rows = (q.limit(1).execute()).data or []
-            if rows and rows[0].get("refresh_token"):
-                rts.append(rows[0]["refresh_token"])
+            if rows and rows[0].get("access_token"):
+                central = rows[0]
+                break
     except Exception:
         pass
-    if session.get("refresh_token"):
-        rts.append(session["refresh_token"])
-    seen = set()
-    for rt in rts:
-        if rt in seen:
-            continue
-        seen.add(rt)
+    now_ts = datetime.now(timezone.utc).timestamp()
+    if central and central["access_token"] != session.get("access_token"):
         try:
-            tokens = await oura_refresh(rt, OURA_CLIENT_ID, OURA_CLIENT_SECRET)
+            c_exp = int(float(central.get("expires_at") or 0))
+        except (TypeError, ValueError):
+            c_exp = 0
+        if c_exp and now_ts <= c_exp - 60:
+            log.info("oura: stale device session for %s — adopted central tokens, no refresh", user_id[:12])
+            return central["access_token"]
+    rt = (central or {}).get("refresh_token") or (None if central else session.get("refresh_token"))
+    if not rt:
+        return None
+    try:
+        tokens = await oura_refresh(rt, OURA_CLIENT_ID, OURA_CLIENT_SECRET)
+    except Exception as exc:
+        log.warning("oura force-refresh failed for %s: %s", user_id[:12], str(exc)[:160])
+        return None
+    fresh = {"access_token": tokens["access_token"],
+             "refresh_token": tokens.get("refresh_token", rt),
+             "expires_at": int(now_ts) + int(tokens.get("expires_in", 86400))}
+    for table in ("oura_connections", "wearable_connections"):
+        try:
+            q = db.table(table).update(fresh).eq("user_id", user_id)
+            if table == "wearable_connections":
+                q = q.eq("provider", "oura")
+            q.execute()
         except Exception:
-            continue
-        now_ts = datetime.now(timezone.utc).timestamp()
-        fresh = {"access_token": tokens["access_token"],
-                 "refresh_token": tokens.get("refresh_token", rt),
-                 "expires_at": int(now_ts) + int(tokens.get("expires_in", 86400))}
-        for table in ("oura_connections", "wearable_connections"):
-            try:
-                q = db.table(table).update(fresh).eq("user_id", user_id)
-                if table == "wearable_connections":
-                    q = q.eq("provider", "oura")
-                q.execute()
-            except Exception:
-                pass
-        log.warning("oura token force-refreshed for %s (dashboard 401)", user_id)
-        return fresh["access_token"]
-    return None
+            pass
+    log.warning("oura token force-refreshed for %s (dashboard 401)", user_id)
+    return fresh["access_token"]
 
 class _Tick:
     """Phase timer for the dashboard (2026-11-03): where do 5.5 s go?"""

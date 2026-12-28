@@ -187,6 +187,13 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   (`oura_connections` for text ids, `wearable_connections` for UUIDs); adopt
   newer tokens, retry with the central one, persist to both, force-refresh on
   401 — and surface 401s, never treat them as "empty data".
+  Only the central store's refresh token is ever presented to Oura
+  (2026-12-28: David signed in again through Oura; within ten minutes the
+  new tokens were dead — access 401, refresh 400 — with no refresh of ours
+  on record, while another device still carried the previous pair). A
+  session's own copy is used only when the central store has no row. A
+  device whose access token differs from the central one adopts the central
+  one; it does not refresh.
 - **Supabase: every new table gets `GRANT … TO service_role` in the same
   migration** (Data API no longer auto-grants). The browser never talks to
   Supabase; only Render does.
