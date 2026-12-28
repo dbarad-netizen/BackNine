@@ -171,6 +171,11 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   refreshes are cache writes, so an account unopened since June stayed
   "active" until its Oura authorization lapsed and then emailed David hourly.
   Now it also requires membership of a league of two or more.
+- **The backend records its own failures in `public.ops_events`**
+  (2026-12-28). When the Oura refresh leaves someone stale, the per-user
+  report (which user, which error) is written there, at most every 30
+  minutes. Read it before guessing: `select created_at, detail from
+  ops_events order by created_at desc limit 5;`
 - **Oura's document endpoints treat `end_date` as exclusive** and Render runs
   on UTC, so `end_date` must be tomorrow or today's sleep session only arrives
   at 5pm Pacific. Daily endpoints are inclusive. (`oura.py`)

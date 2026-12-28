@@ -1994,7 +1994,22 @@ async def _oura_refresh_all_users() -> dict:
     body = {"ran_at": datetime.now(timezone.utc).isoformat(), "users": len(conns),
             "results": report, "stale_after_run": stale}
     log.info("oura refresh cron: %s", body)
+    # Leave the reason where it can be read (2026-12-28): the alarm said only
+    # "failed", and the per-user error lived in Render's logs. Written when
+    # someone is stale, at most once every 30 minutes. No tokens are in here.
+    if stale:
+        try:
+            global _OPS_STALE_LOGGED_AT
+            if _time.time() - _OPS_STALE_LOGGED_AT > 1800:
+                _OPS_STALE_LOGGED_AT = _time.time()
+                await asyncio.to_thread(lambda: db.table("ops_events").insert(
+                    {"kind": "oura_refresh_stale", "detail": body}).execute())
+        except Exception:
+            log.exception("ops_events write failed")
     return body
+
+
+_OPS_STALE_LOGGED_AT = 0.0
 
 
 _INPROC_REFRESH_MINUTES = int(os.getenv("OURA_REFRESH_MINUTES", "20"))
