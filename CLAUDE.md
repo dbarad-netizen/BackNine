@@ -194,6 +194,18 @@ wrapped in Capacitor for iOS (TestFlight). Backend: FastAPI on Render
   session's own copy is used only when the central store has no row. A
   device whose access token differs from the central one adopts the central
   one; it does not refresh.
+- **An Oura sign-in code is redeemed once, and the callback refuses
+  replays** (2026-12-29). The day after the fix above, Cyndi's fresh
+  sign-in died the same way, so stale devices were not the cause (that
+  change stays; it is correct anyway). What both failures share: a new
+  sign-in, then access 401 + refresh 400 within half an hour, with no
+  refresh of ours. `/auth/oura/callback` used to exchange whatever `code`
+  arrived, even with a `state` it no longer held; a reloaded callback URL
+  re-sends the code, and OAuth servers revoke every token issued from a
+  code presented twice. The callback now exchanges only for a known,
+  unused, under-15-minute state, and writes `oura_callback_replay_blocked`
+  to `ops_events` when it turns one away — that row is the proof to look
+  for. Not yet proven as the cause.
 - **Supabase: every new table gets `GRANT … TO service_role` in the same
   migration** (Data API no longer auto-grants). The browser never talks to
   Supabase; only Render does.

@@ -1003,9 +1003,33 @@ async def oura_auth_callback(
         if not code or not state:
             return JSONResponse({"error": "missing code or state", "params": dict(request.query_params)})
 
-        # Consume state nonce
-        state_data    = _oauth_states.pop(state, {})
-        link_user_id  = state_data.get("link_user_id") if isinstance(state_data, dict) else None
+        # Consume state nonce — and REFUSE a callback whose state we do not
+        # hold (2026-12-29). Twice in two days a fresh Oura sign-in worked for
+        # a few minutes and then died: access token 401, refresh token 400,
+        # with no refresh of ours on record (David 12-28 08:53, Cyndi 12-29
+        # 08:33). An authorization code may be redeemed once; OAuth servers
+        # revoke every token issued from a code that is presented again. This
+        # handler used to exchange whatever code arrived, so a reloaded
+        # callback URL (a restored Safari tab after the app took over, a
+        # back-button, a retry) re-sent the code and cancelled the sign-in
+        # that had just succeeded. A state is single-use and lives 15 minutes;
+        # anything else is sent to the dashboard without touching Oura.
+        state_data = _oauth_states.pop(state, None)
+        _now_ts = datetime.now(timezone.utc).timestamp()
+        for _k in [k for k, v in _oauth_states.items()
+                   if isinstance(v, dict) and _now_ts - v.get("ts", 0) > 900]:
+            _oauth_states.pop(_k, None)
+        if not isinstance(state_data, dict) or _now_ts - state_data.get("ts", 0) > 900:
+            log.warning("oura callback: unknown or reused state — code NOT exchanged")
+            try:
+                _db = get_supabase()
+                if _db:
+                    await asyncio.to_thread(lambda: _db.table("ops_events").insert(
+                        {"kind": "oura_callback_replay_blocked", "detail": {"had_state": bool(state_data)}}).execute())
+            except Exception:
+                pass
+            return RedirectResponse(f"{FRONTEND_URL}/dashboard")
+        link_user_id  = state_data.get("link_user_id")
 
         # Exchange code for tokens
         tokens = await exchange_code(code, OURA_CLIENT_ID, OURA_CLIENT_SECRET, OURA_REDIRECT_URI)
